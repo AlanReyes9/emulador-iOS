@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Emulador iOS</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside>
+    <form id="form">
+      <h1>Proxy</h1>
+      <label class="wide">Pegar proxy completo
+        <input id="paste" placeholder="servidor:puerto:usuario:contraseña" autocomplete="off" spellcheck="false">
+      </label>
+      <label>Tipo
+        <select name="scheme">
+          <option value="http">HTTP</option>
+          <option value="https">HTTPS</option>
+          <option value="socks5">SOCKS5</option>
+        </select>
+      </label>
+      <label>Puerto<input name="port" inputmode="numeric" required autocomplete="off"></label>
+      <label class="wide">Servidor<input name="host" required autocomplete="off" spellcheck="false"></label>
+      <label class="wide">Usuario<input name="username" required autocomplete="off" spellcheck="false"></label>
+      <label class="wide">Contraseña<input name="password" type="password" required autocomplete="off"></label>
+      <label class="wide">Teléfono<select name="device"></select></label>
+      <label class="wide check"><input name="keepSession" type="checkbox">Recordar cookies y sesiones de este proxy</label>
+      <button id="connect" class="wide primary">Conectar</button>
+      <p id="error" class="wide" role="alert" hidden></p>
+    </form>
+
+    <section id="status" hidden>
+      <h2>Ubicación del teléfono</h2>
+      <dl>
+        <dt>Lugar</dt><dd id="place"></dd>
+        <dt>IP de salida</dt><dd id="ip"></dd>
+        <dt>Coordenadas</dt><dd id="coords"></dd>
+        <dt>Zona horaria</dt><dd id="timezone"></dd>
+        <dt>Idioma</dt><dd id="locale"></dd>
+        <dt>Proxy</dt><dd id="health"></dd>
+      </dl>
+      <button id="audit">Comprobar fugas</button>
+      <ul id="results"></ul>
+    </section>
+  </aside>
+
+  <main id="stage">
+    <div id="phone" class="off">
+      <div id="screen">
+        <header>
+          <time id="clock"></time>
+          <span class="island"></span>
+          <span id="signal">Sin proxy</span>
+        </header>
+        <div id="web">
+          <div id="home">
+            <p id="locked">Conecta un proxy para encender el teléfono.</p>
+            <nav id="apps"></nav>
+          </div>
+          <div id="failure" hidden>
+            <h2>No se pudo abrir la página</h2>
+            <p id="reason"></p>
+            <button id="retry">Reintentar</button>
+          </div>
+        </div>
+        <footer>
+          <form id="address">
+            <button type="button" id="back" aria-label="Atrás" disabled>‹</button>
+            <button type="button" id="forward" aria-label="Adelante" disabled>›</button>
+            <input id="url" placeholder="Buscar o escribir dirección" aria-label="Dirección" autocomplete="off" spellcheck="false" disabled>
+            <button type="button" id="reload" aria-label="Recargar" disabled>↻</button>
+          </form>
+          <button type="button" id="homebar" aria-label="Ir al inicio"></button>
+        </footer>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="ui.js"></script>
+</body>
+</html>
