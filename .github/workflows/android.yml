@@ -1,7 +1,7 @@
 name: Emulador Android para Mac Intel
 on:
   push:
-    paths: ['src/**', 'ui/android*', 'test/android-e2e.js', 'test/android.test.js', 'package*.json', 'electron-builder.android.json']
+    paths: ['src/**', 'ui/android*', 'test/android-e2e.js', 'test/android.test.js', 'test/sandbox.test.js', 'package*.json', 'electron-builder.android.json']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
       - run: npm ci
       - uses: actions/cache@v4
         with: { path: .sdk, key: 'sdk-intel-34-${{ hashFiles(''src/android/sdk.js'') }}' }
-      - run: node --test test/android.test.js
+      - run: node --test --test-reporter=spec test/android.test.js test/sandbox.test.js
       - run: sudo mdutil -a -i off || true
       - run: npm run test:android
       - uses: actions/upload-artifact@v4

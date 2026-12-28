@@ -2,8 +2,7 @@
 // SDK_DIR reutiliza una descarga anterior. CONFINE=0 (Linux, donde no existe el encierro de macOS)
 // prueba todo lo demás y sirve de control: ahí el envío UDP directo sí debe detectarse.
 import assert from 'node:assert/strict';
-import { execFileSync, execSync } from 'node:child_process';
-import dgram from 'node:dgram';
+import { execFileSync, execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -35,10 +34,12 @@ const upstream = new Server({
 upstream.on('requestFailed', () => {});
 await upstream.listen();
 
-// Receptores en la dirección de red del Mac: nada del teléfono debe llegar directo.
+// Todo el UDP que salga del equipo hacia un destino externo queda capturado. En macOS no vale
+// un receptor en este mismo Mac: el encierro trata sus propias direcciones como locales.
+const OUTSIDE = '9.9.9.9';
 const udp = [];
-const udpServer = dgram.createSocket('udp4').on('message', (data) => udp.push(String(data)));
-await new Promise((done) => udpServer.bind(0, '0.0.0.0', done));
+const capture = spawn('sudo', ['-n', 'tcpdump', '-n', '-l', '-i', 'any', `udp and host ${OUTSIDE}`], { stdio: ['ignore', 'pipe', 'ignore'] });
+capture.stdout.on('data', (data) => udp.push(...String(data).split('\n').filter(Boolean)));
 const tcp = [];
 const tcpServer = net.createServer((socket) => { tcp.push(socket.remoteAddress); socket.on('error', () => {}); socket.end('hola'); });
 await new Promise((done) => tcpServer.listen(0, '0.0.0.0', done));
@@ -47,7 +48,7 @@ const proxy = { scheme: 'http', host: '127.0.0.1', port: upstream.port, username
 // Con GEO_URL se simula que el proxy está en otro país.
 const geoOptions = process.env.GEO_URL ? { services: [process.env.GEO_URL] } : undefined;
 const extraArgs = (process.env.EMULATOR_ARGS ?? '').split(' ').filter(Boolean);
-const sendUdp = (device) => device.shell(`for i in 1 2 3; do echo fuga | timeout 3 nc -u -w 1 ${lan} ${udpServer.address().port}; done; true`).catch((e) => e.message);
+const sendUdp = (device) => device.shell(`for i in 1 2 3; do echo fuga | timeout 3 nc -u -w 1 ${OUTSIDE} 53; done; true`).catch((e) => e.message);
 
 let device;
 const boot = async () => {
@@ -77,14 +78,16 @@ try {
   log(audit);
 
   await sendUdp(device);
-  const pids = execSync(`pgrep -f ${device.home} || true`).toString().trim().split('\n').filter(Boolean);
+  await sleep(2000);
+  const pids = execSync('pgrep -f qemu-system || true').toString().trim().split('\n').filter(Boolean);
   const connections = execSync(`lsof -nP -a -i -p ${pids.join(',')} || true`).toString().split('\n').slice(1).filter((l) => l.includes('->'));
   const outside = connections.filter((line) => !/->(127\.0\.0\.1|\[::1\]):/.test(line));
-  log(`UDP recibido: ${udp.length} · conexiones del emulador: ${connections.length}, fuera de este equipo: ${outside.length}`, outside);
+  log(`UDP que salió: ${udp.length} · conexiones del emulador: ${connections.length}, fuera de este equipo: ${outside.length}`, outside);
   if (process.env.SCREENSHOT) {
     fs.writeFileSync(process.env.SCREENSHOT, execFileSync(path.join(sdk, 'platform-tools/adb'), ['-s', `emulator-${device.port}`, 'exec-out', 'screencap', '-p'], { env: device.env, maxBuffer: 2 ** 26 }));
   }
 
+  assert.ok(connections.length > 0, 'hay que estar mirando el proceso correcto');
   assert.match(tiktok, /^HTTP\/1\.1 [23]/);
   assert.match(audit[0].detail, /^\d+(\.\d+){3}$/, 'Android debe tener internet');
   assert.ok(asked.includes('1.1.1.1:443'), 'el DNS debe ir por el proxy');
@@ -98,7 +101,7 @@ try {
 
   // Sin proxy no hay red, ni siquiera por IP.
   await upstream.close(true);
-  const dead = await device.shell(`for t in '1.1.1.1 80' '${lan} ${tcpServer.address().port}'; do echo x | timeout 10 nc -w 8 $t 2>&1; done; true`);
+  const dead = await device.shell(`for t in '1.1.1.1 80' '${lan} ${tcpServer.address().port}'; do (printf 'GET / HTTP/1.0\\r\\n\\r\\n'; sleep 3) | timeout 15 nc -w 8 $t 2>&1; done; true`);
   log('sin proxy:', dead);
   assert.equal(tcp.length, 0, 'TCP directo');
   assert.doesNotMatch(dead, /hola|<html/i);
@@ -112,7 +115,7 @@ try {
   await device?.close();
   process.exitCode = 1;
 } finally {
-  udpServer.close();
+  spawn('sudo', ['-n', 'pkill', 'tcpdump']);
   tcpServer.close();
   fs.rmSync(work, { recursive: true, force: true });
 }
