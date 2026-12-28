@@ -1,0 +1,21 @@
+name: diag
+on:
+  push:
+    paths: ['test/android-diag.js', '.github/workflows/diag.yml']
+permissions:
+  contents: read
+jobs:
+  d:
+    name: ${{ matrix.modo }}
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { modo: [encierro, libre, sinproxy] } }
+    env: { MODO: '${{ matrix.modo }}', SDK_DIR: '${{ github.workspace }}/.sdk' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/cache@v4
+        with: { path: .sdk, key: 'sdk-intel-34-${{ hashFiles(''src/android/sdk.js'') }}' }
+      - run: node test/android-diag.js

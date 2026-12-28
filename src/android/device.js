@@ -15,7 +15,7 @@ const CHECK_EVERY_MS = 120_000;
 const GPS_EVERY_MS = 20_000;
 const NAME = 'telefono';
 
-const CONFIG = {
+export const CONFIG = {
   'AvdId': NAME, 'avd.ini.displayname': 'Emulador Android', 'avd.ini.encoding': 'UTF-8',
   'PlayStore.enabled': 'true', 'abi.type': 'x86_64', 'tag.id': 'google_apis_playstore', 'image.sysdir.1': `${IMAGE}/`,
   'hw.cpu.arch': 'x86_64', 'hw.cpu.ncore': 4, 'hw.ramSize': 3072, 'disk.dataPartition.size': '8G',

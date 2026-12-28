@@ -1,7 +1,7 @@
 name: Emulador Android para Mac Intel
 on:
   push:
-    paths: ['src/**', 'ui/android*', 'test/android*', 'package*.json', 'electron-builder.android.json', '.github/workflows/android.yml']
+    paths: ['src/**', 'ui/android*', 'test/android-e2e.js', 'test/android.test.js', 'package*.json', 'electron-builder.android.json', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
   contents: read
