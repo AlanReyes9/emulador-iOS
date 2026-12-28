@@ -111,7 +111,18 @@ try {
 
   await adb('install', '-r', APK);
   if (sdk >= 33) await shell('pm grant app.escudo android.permission.POST_NOTIFICATIONS');
-  await shell('appops set app.escudo android:mock_location allow');
+  // Como lo hace la persona: Opciones de desarrollador → Elegir app de ubicación simulada → Escudo.
+  await shell('settings put global development_settings_enabled 1; am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS');
+  await sleep(4000);
+  let entry;
+  for (let i = 0; i < 40 && !entry; i += 1) {
+    entry = (await screen()).find((n) => /^Select mock location app$/i.test(n.text));
+    if (!entry) await shell('input swipe 500 1700 500 700 250');
+  }
+  assert.ok(entry, 'el menú de ubicación simulada');
+  await tap(entry);
+  await tap(await waitFor('Escudo en la lista', /^Escudo$/, 20));
+  log('ubicación simulada:', await shell('appops get app.escudo android:mock_location'));
   await open();
   const fields = async () => (await screen()).filter((n) => n.type.endsWith('EditText'));
   await waitFor('el formulario', /^Conectar$/);
@@ -168,9 +179,22 @@ try {
   await shell('settings put secure always_on_vpn_app app.escudo; settings put secure always_on_vpn_lockdown 1');
   await adb('reboot');
   await sleep(10_000);
+  // Ventana de arranque: ¿deja Android salir algo antes de que la VPN permanente esté lista?
+  await adb('wait-for-device');
+  asked.length = 0;
+  const started = Date.now();
+  const early = [];
+  for (let safe = 0; safe < 3 && Date.now() - started < 150_000; await sleep(500)) {
+    packets.length = 0;
+    await shell(`echo fuga | timeout 2 nc -w 1 ${OUTSIDE} 443; echo fuga | timeout 2 nc -u -w 1 ${OUTSIDE} 53`);
+    await sleep(300);
+    const second = Math.round((Date.now() - started) / 1000);
+    if (packets.some((l) => l.includes(OUTSIDE))) { early.push(second); safe = 0; }
+    if (asked.includes(`${OUTSIDE}:443`)) { safe += 1; asked.length = 0; }
+  }
+  log('ventana de arranque: salidas directas en los segundos', early, '· protegido a los', Math.round((Date.now() - started) / 1000));
   await booted();
-  let after = '';
-  for (let i = 0; i < 20 && !/HTTP/.test(after); i += 1) { after = await web('example.net'); await sleep(2000); }
+  const after = await web('example.net');
   log('tras reiniciar, sin abrir la app:', after, '·', asked.includes('example.net:80'));
   assert.match(after, /HTTP/);
   assert.ok(asked.includes('example.net:80'));
@@ -178,7 +202,7 @@ try {
   await open();
   await waitFor('la IP', /salen con la IP/);
   await waitFor('el bloqueo activo', /Si Escudo se cierra/, 15);
-  log('permiso de ubicación simulada:', await shell('appops get app.escudo android:mock_location'), '·', await shell('logcat -d -s Escudo | grep Ubicaci | tail -2'));
+  log('permiso de ubicación simulada:', await shell('appops get app.escudo android:mock_location'), '·', await shell('logcat -d -s Escudo | grep Ubicaci | tail -1'));
   await shot('bloqueo');
   await waitFor('la ubicación tras reiniciar', /Las apps reciben la ubicación del proxy/, 15);
 
