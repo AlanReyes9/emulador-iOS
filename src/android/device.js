@@ -104,7 +104,7 @@ export class Device extends EventEmitter {
     const [command, args] = this.#wrap(path.join(this.sdk, 'emulator', 'emulator'), [
       '-avd', NAME, '-port', String(this.port),
       '-http-proxy', `http://${username}:${password}@127.0.0.1:${port}`, '-dns-server', '127.0.0.1',
-      '-timezone', this.geo.timezone, '-change-locale', this.geo.locale,
+      '-timezone', this.geo.timezone,
       '-no-snapshot', '-no-boot-anim', '-no-metrics', ...extraArgs,
     ]);
     this.process = spawn(command, args, { env: this.env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -142,6 +142,7 @@ export class Device extends EventEmitter {
   }
 
   async #configure() {
+    await this.#applyLocale();
     await this.shell([
       'settings put secure location_mode 3',
       // El DNS ya viaja cifrado por el proxy; así Android no intenta además su propio DNS privado.
@@ -152,6 +153,21 @@ export class Device extends EventEmitter {
     ].join('; '));
     await this.#applyTimezone();
     await this.#fixGps();
+  }
+
+  async #locale() {
+    const config = await this.shell('am get-config');
+    return config.match(/config: (?:mcc\d+-)?(?:mnc\d+-)?([a-z]{2,3})-r([A-Z]{2})/)?.slice(1).join('-');
+  }
+
+  /** Android con Play Store solo cambia de idioma desde fuera reiniciándose. */
+  async #applyLocale() {
+    if (await this.#locale() === this.geo.locale) return;
+    this.emit('step', 'Cambiando el idioma del teléfono…');
+    await this.shell(`settings put system system_locales ${this.geo.locale}; sleep 3; sync`);
+    await this.shell('reboot').catch(() => {});
+    for (let i = 0; i < 60 && await this.shell('getprop sys.boot_completed').catch(() => '') === '1'; i += 1) await sleep(1000);
+    await this.#waitForBoot();
   }
 
   #applyTimezone() {
@@ -182,15 +198,14 @@ export class Device extends EventEmitter {
   /** Lee del propio Android lo que verían las apps. */
   async audit() {
     const { geo } = this;
-    const [zone, config, location, seenIp, sealed] = await Promise.all([
+    const [zone, locale, location, seenIp, sealed] = await Promise.all([
       this.shell('getprop persist.sys.timezone'),
-      this.shell('am get-config'),
+      this.#locale(),
       this.shell('dumpsys location'),
       this.httpGet('api.ipify.org').then((reply) => reply.split(/\s+/).at(-1)).catch(() => ''),
       isConfined(),
     ]);
     const last = location.match(/last location=Location\[gps\s+(-?[\d.]+),(-?[\d.]+)/);
-    const locale = config.match(/config: (?:mcc\d+-)?(?:mnc\d+-)?([a-z]{2,3})-r([A-Z]{2})/)?.slice(1).join('-');
     const near = last && Math.abs(last[1] - geo.latitude) < 0.01 && Math.abs(last[2] - geo.longitude) < 0.01;
     return [
       { name: 'Android sale con la IP del proxy', ok: seenIp === geo.ip, detail: seenIp || 'sin conexión' },
