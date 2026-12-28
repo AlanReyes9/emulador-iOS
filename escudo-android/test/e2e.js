@@ -93,7 +93,7 @@ async function booted() {
   await adb('wait-for-device');
   while (await shell('getprop sys.boot_completed') !== '1') await sleep(1000);
   await sleep(5000);
-  await shell('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; input keyevent 82; wm dismiss-keyguard');
+  await shell('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global hide_error_dialogs 1; input keyevent 82; wm dismiss-keyguard');
 }
 
 let proxy = await startProxy();
