@@ -2,6 +2,8 @@
 
 App para Mac Intel que simula un iPhone y abre las versiones web de TikTok, Instagram o YouTube a pantalla completa, como apps. Todo el tráfico sale por un proxy con usuario y contraseña, y el teléfono toma la ubicación, la zona horaria y el idioma de la IP de ese proxy.
 
+¿Buscas apps nativas? Mira el [emulador de Android](ANDROID.md).
+
 ## Usar
 
 Necesitas macOS 13 o posterior y Node 22 o posterior.
