@@ -113,10 +113,10 @@ try {
   if (sdk >= 33) await shell('pm grant app.escudo android.permission.POST_NOTIFICATIONS');
   // Como lo hace la persona, siguiendo las instrucciones de la app.
   const find = async (pattern) => {
-    for (let i = 0; i < 25; i += 1) {
+    for (let i = 0; i < 45; i += 1) {
       const found = (await screen()).find((n) => pattern.test(n.text));
       if (found) return found;
-      await shell('input swipe 500 1500 500 700 400');
+      await shell('input swipe 500 1600 500 900 900');
     }
     throw new Error(`No se encontró ${pattern} en los ajustes`);
   };
@@ -185,8 +185,8 @@ try {
 
   // VPN permanente con bloqueo, como la activa la persona en Ajustes.
   await shell('am start -a android.settings.VPN_SETTINGS');
-  await waitFor('Escudo en los ajustes de VPN', /^Escudo$/, 20);
-  await tap((await screen()).find((n) => /settings/i.test(n.desc) && n.x > 700));
+  const row = await waitFor('Escudo en los ajustes de VPN', /^Escudo$/, 20);
+  await tap({ x: 990, y: row.y + 20 }); // la rueda de su fila
   for (const option of [/^Always-on VPN$/, /^Block connections without VPN$/]) {
     await tap(await waitFor(`${option}`, option, 20));
     const confirm = (await screen()).find((n) => /^(turn on|connect|set|ok|replace)$/i.test(n.text));
