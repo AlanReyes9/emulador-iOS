@@ -30,9 +30,11 @@ jobs:
         run: gradle --console=plain testDebugUnitTest assembleDebug
       - name: Prueba de fugas en Android
         run: |
-          export PATH="$PATH:$ANDROID_HOME/platform-tools"
+          export PATH="$PATH:$ANDROID_HOME/platform-tools" ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n p -k "system-images;android-${{ matrix.api }};google_apis;x86_64" -d pixel_5
           "$ANDROID_HOME/emulator/emulator" -avd p -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -memory 3072 > emulador.log 2>&1 &
+          timeout 90 adb wait-for-device || { cat emulador.log; exit 1; }
           node escudo-android/test/e2e.js escudo-android/app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         if: always()
