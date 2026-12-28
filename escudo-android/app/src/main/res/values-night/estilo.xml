@@ -1,0 +1,18 @@
+<resources>
+    <color name="fondo">#10161B</color>
+    <color name="tarjeta">#1B242C</color>
+    <color name="texto">#EAF0F4</color>
+    <color name="suave">#A3B1BD</color>
+    <color name="accion">#3CC79C</color>
+    <color name="mal">#FF8A80</color>
+    <color name="aviso">#F2C14E</color>
+    <bool name="claro">false</bool>
+    <style name="Escudo" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fondo</item>
+        <item name="android:colorAccent">@color/accion</item>
+        <item name="android:textColorPrimary">@color/texto</item>
+        <item name="android:textColorSecondary">@color/suave</item>
+        <item name="android:statusBarColor">@color/fondo</item>
+        <item name="android:navigationBarColor">@color/fondo</item>
+    </style>
+</resources>

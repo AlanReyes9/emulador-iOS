@@ -1,0 +1,186 @@
+// Prueba de Escudo en un Android encendido (adb). Maneja la app tocando la pantalla y captura
+// desde fuera los paquetes que salen. Uso: node escudo-android/test/e2e.js <app.apk>
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { promisify } from 'node:util';
+import { Server } from 'proxy-chain';
+
+const APK = process.argv[2];
+const OUTSIDE = '9.9.9.9'; // destino «prohibido»: con Escudo encendido no debe verse ni un paquete
+const run = promisify(execFile);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (...args) => console.log(new Date().toISOString().slice(11, 19), ...args);
+const adb = async (...args) => (await run('adb', args, { timeout: 120_000, maxBuffer: 1e8 })).stdout.trim();
+const shell = (command) => adb('shell', command).catch((e) => `${e.stdout ?? ''}${e.stderr ?? ''}`.trim());
+
+const packets = [];
+const dump = spawn('sudo', ['-n', 'tcpdump', '-n', '-l', '-i', 'any', `host ${OUTSIDE} or udp port 53`], { stdio: ['ignore', 'pipe', 'ignore'] });
+dump.stdout.on('data', (data) => packets.push(...String(data).split('\n').filter(Boolean)));
+
+const asked = [];
+const password = crypto.randomBytes(8).toString('hex');
+const startProxy = async (port = 0) => {
+  const server = new Server({
+    port,
+    host: '0.0.0.0',
+    prepareRequestFunction: ({ username, password: given, hostname, port: target }) => {
+      const good = username === 'ana' && given === password;
+      if (good) asked.push(`${hostname}:${target}`);
+      return { requestAuthentication: !good };
+    },
+  });
+  server.on('requestFailed', () => {});
+  await server.listen();
+  return server;
+};
+
+/** Intenta salir por todas las vías y devuelve los paquetes vistos fuera. */
+async function attempt() {
+  packets.length = 0;
+  const name = `fuga-${crypto.randomBytes(4).toString('hex')}.example.com`;
+  const wifi = (await shell('ip -o -4 addr')).split('\n').map((l) => l.split(/\s+/)[1]).find((i) => /^(wlan|eth|radio)/.test(i));
+  await Promise.all([
+    ...[53, 443, 3478].map((port) => shell(`echo fuga | timeout 3 nc -u -w 1 ${OUTSIDE} ${port}`)),
+    shell(`echo fuga | timeout 4 nc -w 2 ${OUTSIDE} 443`),
+    shell(`ping -c 2 -W 1 ${OUTSIDE}`),
+    shell(`ping -c 2 -W 1 -I ${wifi} ${OUTSIDE}`),
+    shell(`ping -c 1 -W 1 ${name}`),
+  ]);
+  await sleep(2000);
+  return { direct: packets.filter((l) => l.includes(OUTSIDE)), dns: packets.filter((l) => l.includes(name)), wifi };
+}
+async function sealed(moment) {
+  const { direct, dns, wifi } = await attempt();
+  log(`${moment}: paquetes directos ${direct.length}, consultas DNS fuera ${dns.length} (red real: ${wifi})`);
+  assert.deepEqual(direct, [], moment);
+  assert.deepEqual(dns, [], moment);
+}
+const web = (host) => shell(`(printf 'GET / HTTP/1.1\\r\\nHost: ${host}\\r\\nConnection: close\\r\\n\\r\\n'; sleep 4) | timeout 20 nc -w 10 ${host} 80 | head -1`);
+
+async function screen() {
+  await shell('uiautomator dump /sdcard/v.xml');
+  const xml = await shell('cat /sdcard/v.xml');
+  return [...xml.matchAll(/<node [^>]*>/g)].map(([node]) => {
+    const get = (key) => (node.match(` ${key}="([^"]*)"`) ?? [])[1] ?? '';
+    const [a, b, c, d] = get('bounds').match(/\d+/g).map(Number);
+    return { text: get('text'), hint: get('hint'), type: get('class'), x: (a + c) >> 1, y: (b + d) >> 1 };
+  });
+}
+async function waitFor(what, pattern, seconds = 60) {
+  let nodes = [];
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(1000)) {
+    nodes = await screen();
+    const found = nodes.find((n) => pattern.test(n.text));
+    if (found) return found;
+  }
+  throw new Error(`No apareció ${what}. En pantalla: ${nodes.map((n) => n.text).filter(Boolean).join(' | ')}`);
+}
+const tap = async (node) => { await shell(`input tap ${node.x} ${node.y}`); await sleep(1200); };
+const open = () => shell('am start -n app.escudo/.MainActivity');
+const shot = async (name) => fs.writeFileSync(`escudo-${name}.png`, (await run('adb', ['exec-out', 'screencap', '-p'], { encoding: 'buffer', maxBuffer: 1e8 })).stdout);
+async function booted() {
+  await adb('wait-for-device');
+  while (await shell('getprop sys.boot_completed') !== '1') await sleep(1000);
+  await sleep(5000);
+  await shell('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; input keyevent 82; wm dismiss-keyguard');
+}
+
+let proxy = await startProxy();
+const { port } = proxy;
+let failed = false;
+try {
+  await booted();
+  const sdk = Number(await shell('getprop ro.build.version.sdk'));
+  log('Android', await shell('getprop ro.build.version.release'));
+  const control = await attempt();
+  log('control sin Escudo:', control.direct.length, 'directos,', control.dns.length, 'DNS');
+  assert.ok(control.direct.some((l) => /UDP|udp/.test(l)) && control.direct.some((l) => /Flags/.test(l)) && control.direct.some((l) => /ICMP/.test(l)), 'el detector debe funcionar');
+  assert.ok(control.dns.length > 0);
+
+  await adb('install', '-r', APK);
+  if (sdk >= 33) await shell('pm grant app.escudo android.permission.POST_NOTIFICATIONS');
+  await shell('appops set app.escudo android:mock_location allow');
+  await open();
+  const fields = async () => (await screen()).filter((n) => n.type.endsWith('EditText'));
+  await waitFor('el formulario', /^Conectar$/);
+  // Con contraseña incorrecta: la red queda bloqueada, nunca directa.
+  const line = (pass) => `http://ana:${pass}@10.0.2.2.nip.io:${port}`;
+  await tap((await fields())[0]);
+  await shell(`input text '${line('mala')}'`);
+  await shell('input keyevent 4');
+  await sleep(1000);
+  await shot('formulario');
+  await tap(await waitFor('Conectar', /^Conectar$/));
+  await tap(await waitFor('el permiso de VPN', /^(OK|Allow|Aceptar)$/i, 20));
+  const wrong = await waitFor('el error de contraseña', /rechazó el usuario/, 60);
+  log('contraseña mala →', wrong.text);
+  await sealed('con la contraseña mala');
+
+  await tap(await waitFor('Desconectar', /^Desconectar$/));
+  await waitFor('Conectar', /^Conectar$/);
+  await tap((await fields())[0]);
+  await shell(`input keyevent 123; input keyevent ${Array(40).fill(67).join(' ')}`);
+  await shell(`input text '${line(password)}'`);
+  await shell('input keyevent 4');
+  await sleep(1000);
+  await tap(await waitFor('Conectar', /^Conectar$/));
+  const ip = (await waitFor('la IP', /salen con la IP/)).text.match(/IP (\S+)/)[1];
+  await shot('conectado');
+  log('conectado con', ip);
+
+  asked.length = 0;
+  const reply = await web('example.com');
+  log('web:', reply, '·', asked.filter((a) => a.startsWith('example')));
+  assert.match(reply, /^HTTP\/1\.1 \d/);
+  assert.ok(asked.includes('example.com:80'), 'el proxy recibe el dominio, no una IP');
+  await sealed('encendido');
+
+  const place = await (await fetch(`https://ipwho.is/${ip}`)).json();
+  const last = (await shell('dumpsys location')).split('\n').filter((l) => /last (mock )?location=Location\[/.test(l)).map((l) => l.trim());
+  log(`esperado ${place.latitude}, ${place.longitude}:`, last);
+  const points = last.map((l) => l.match(/\[\w+ (-?[\d.]+),(-?[\d.]+)/)).filter(Boolean);
+  assert.ok(points.length > 0);
+  for (const [, lat, lon] of points) assert.ok(Math.abs(lat - place.latitude) < 0.01 && Math.abs(lon - place.longitude) < 0.01, 'GPS del proxy');
+
+  await proxy.close(true);
+  assert.doesNotMatch(await web('example.org'), /HTTP/);
+  await sealed('con el proxy caído');
+  proxy = await startProxy(port);
+
+  // VPN permanente con bloqueo, como la activa la persona en Ajustes.
+  await adb('root').catch(() => {});
+  await sleep(3000);
+  await adb('wait-for-device');
+  await shell('settings put secure always_on_vpn_app app.escudo; settings put secure always_on_vpn_lockdown 1');
+  await adb('reboot');
+  await sleep(10_000);
+  await booted();
+  let after = '';
+  for (let i = 0; i < 20 && !/HTTP/.test(after); i += 1) { after = await web('example.net'); await sleep(2000); }
+  log('tras reiniciar, sin abrir la app:', after, '·', asked.includes('example.net:80'));
+  assert.match(after, /HTTP/);
+  assert.ok(asked.includes('example.net:80'));
+  await sealed('tras reiniciar');
+  await open();
+  await waitFor('la IP', /salen con la IP/);
+  await waitFor('el bloqueo activo', /Si Escudo se cierra/, 15);
+  await shot('bloqueo');
+
+  await shell('am force-stop app.escudo');
+  await shell('pm disable-user --user 0 app.escudo');
+  await sleep(2000);
+  assert.doesNotMatch(await web('example.com'), /HTTP/);
+  await sealed('con Escudo cerrado a la fuerza');
+  log('ESCUDO E2E correcto');
+} catch (error) {
+  failed = true;
+  console.error(error);
+  await shot('fallo').catch(() => {});
+  console.error(await shell('logcat -d -t 400 | grep -iE "escudo|AndroidRuntime|vpn" | tail -60'));
+} finally {
+  await proxy.close(true).catch(() => {});
+  spawn('sudo', ['-n', 'pkill', 'tcpdump']);
+  setTimeout(() => process.exit(failed ? 1 : 0), 500);
+}

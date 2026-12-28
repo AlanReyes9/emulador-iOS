@@ -1,0 +1,39 @@
+name: Escudo para Android
+on:
+  push:
+    paths: ['escudo-android/**', '.github/workflows/escudo-android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 34, 35]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Preparar
+        run: |
+          sudo chmod 666 /dev/kvm
+          npm ci
+          escudo-android/preparar.sh
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "platforms;android-35" "ndk;27.2.12479018" "system-images;android-${{ matrix.api }};google_apis;x86_64" > /dev/null
+      - name: Compilar y probar el puente
+        working-directory: escudo-android
+        run: gradle --console=plain testDebugUnitTest assembleDebug
+      - name: Prueba de fugas en Android
+        run: |
+          export PATH="$PATH:$ANDROID_HOME/platform-tools"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n p -k "system-images;android-${{ matrix.api }};google_apis;x86_64" -d pixel_5
+          "$ANDROID_HOME/emulator/emulator" -avd p -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -memory 3072 > emulador.log 2>&1 &
+          node escudo-android/test/e2e.js escudo-android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: capturas-${{ matrix.api }}, path: 'escudo-*.png', if-no-files-found: ignore }
