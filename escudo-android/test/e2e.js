@@ -111,22 +111,23 @@ try {
 
   await adb('install', '-r', APK);
   if (sdk >= 33) await shell('pm grant app.escudo android.permission.POST_NOTIFICATIONS');
-  // Como lo hace la persona: Opciones de desarrollador → Elegir app de ubicación simulada → Escudo.
-  await shell('settings put global development_settings_enabled 1');
-  let entry;
-  for (let tries = 0; tries < 4 && !entry; tries += 1) {
-    await shell('am start -a android.settings.SETTINGS');
-    await sleep(3000);
-    await shell('am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS');
-    await sleep(3000);
-    for (let i = 0; i < 25 && !entry; i += 1) {
-      const nodes = await screen();
-      if (!nodes.some((n) => n.pkg === 'com.android.settings')) break;
-      entry = nodes.find((n) => /^Select mock location app$/i.test(n.text));
-      if (!entry) await shell('input swipe 500 1500 500 700 400');
+  // Como lo hace la persona, siguiendo las instrucciones de la app.
+  const find = async (pattern) => {
+    for (let i = 0; i < 25; i += 1) {
+      const found = (await screen()).find((n) => pattern.test(n.text));
+      if (found) return found;
+      await shell('input swipe 500 1500 500 700 400');
     }
-  }
-  assert.ok(entry, 'el menú de ubicación simulada');
+    throw new Error(`No se encontró ${pattern} en los ajustes`);
+  };
+  await shell('am start -a android.settings.DEVICE_INFO_SETTINGS');
+  await sleep(3000);
+  const build = await find(/^Build number$/);
+  await shell(Array(7).fill(`input tap ${build.x} ${build.y}`).join('; '));
+  await sleep(2000);
+  await shell('am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS');
+  await sleep(3000);
+  const entry = await find(/^Select mock location app$/i);
   await tap(entry);
   await tap(await waitFor('Escudo en la lista', /^Escudo$/, 20));
   log('ubicación simulada:', await shell('appops get app.escudo android:mock_location'));
