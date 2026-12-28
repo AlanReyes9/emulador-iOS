@@ -45,7 +45,7 @@ await new Promise((done) => tcpServer.listen(0, '0.0.0.0', done));
 
 const proxy = { scheme: 'http', host: '127.0.0.1', port: upstream.port, username: 'ana', password: 'cl@ve' };
 const extraArgs = (process.env.EMULATOR_ARGS ?? '').split(' ').filter(Boolean);
-const sendUdp = (device) => device.shell(`for i in 1 2 3; do echo fuga | nc -u -w 1 ${lan} ${udpServer.address().port}; done`).catch((e) => e.message);
+const sendUdp = (device) => device.shell(`for i in 1 2 3; do echo fuga | timeout 3 nc -u -w 1 ${lan} ${udpServer.address().port}; done; true`).catch((e) => e.message);
 
 let device;
 const boot = async () => {
@@ -60,8 +60,12 @@ try {
   log('CPU que admite:', await device.shell('getprop ro.product.cpu.abilist'), '· Play Store:', await device.shell('pm path com.android.vending'));
 
   await sleep(5000);
-  const curl = await device.shell('curl -sS -m 90 https://www.tiktok.com/robots.txt -o /dev/null -w "%{http_code} %{remote_ip}" 2>&1').catch((e) => e.stdout + e.message);
-  log('TikTok desde Android:', curl, '· consultas DNS:', device.dns.stats.queries);
+  const tiktok = (await device.httpGet('www.tiktok.com').catch((e) => String(e.stdout) + e.message)).split('\n')[0];
+  if (process.env.DIAG) {
+    for (const c of ['getprop | grep -i -E "locale|language"', 'settings get system system_locales', 'am get-config | head -3', 'dumpsys location | grep -i -A12 "gps provider"', 'dumpsys location | grep -iE "location\\[" | head']) log('$', c, '\n' + await device.shell(c).catch((e) => e.message));
+    log(device.log.split('\n').filter((l) => /locale|proxy|dns|timezone/i.test(l)).join('\n').slice(0, 3000));
+  }
+  log('TikTok desde Android:', tiktok, '· consultas DNS:', device.dns.stats.queries);
   log('por el proxy:', [...new Set(asked)].slice(0, 30));
   const audit = await device.audit();
   log(audit);
@@ -75,7 +79,7 @@ try {
     fs.writeFileSync(process.env.SCREENSHOT, execFileSync(path.join(sdk, 'platform-tools/adb'), ['-s', `emulator-${device.port}`, 'exec-out', 'screencap', '-p'], { env: device.env, maxBuffer: 2 ** 26 }));
   }
 
-  assert.match(curl, /^200/);
+  assert.match(tiktok, /^HTTP\/1\.1 [23]/);
   assert.ok(asked.includes('1.1.1.1:443'), 'el DNS debe ir por el proxy');
   assert.deepEqual(audit.filter((item) => !item.ok && (confine || !item.name.startsWith('Conexiones'))), []);
   if (confine) {
@@ -87,7 +91,7 @@ try {
 
   // Sin proxy no hay red, ni siquiera por IP.
   await upstream.close(true);
-  const dead = await device.shell(`curl -sS -m 8 https://1.1.1.1/ 2>&1; curl -sS -m 8 http://${lan}:${tcpServer.address().port}/ 2>&1; true`);
+  const dead = await device.shell(`for t in '1.1.1.1 80' '${lan} ${tcpServer.address().port}'; do echo x | timeout 10 nc -w 8 $t 2>&1; done; true`);
   log('sin proxy:', dead);
   assert.equal(tcp.length, 0, 'TCP directo');
   assert.doesNotMatch(dead, /hola|<html/i);

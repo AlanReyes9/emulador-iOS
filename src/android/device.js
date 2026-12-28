@@ -144,6 +144,8 @@ export class Device extends EventEmitter {
   async #configure() {
     await this.shell([
       'settings put secure location_mode 3',
+      // El DNS ya viaja cifrado por el proxy; así Android no intenta además su propio DNS privado.
+      'settings put global private_dns_mode off',
       // Que la ubicación salga solo del GPS simulado y no de redes wifi o Bluetooth cercanas.
       'settings put global wifi_scan_always_enabled 0',
       'settings put global ble_scan_always_enabled 0',
@@ -184,7 +186,7 @@ export class Device extends EventEmitter {
       this.shell('getprop persist.sys.timezone'),
       this.shell('getprop persist.sys.locale'),
       this.shell('dumpsys location'),
-      this.shell('curl -s -m 20 https://api.ipify.org').catch(() => ''),
+      this.httpGet('api.ipify.org').then((reply) => reply.split(/\s+/).at(-1)).catch(() => ''),
       isConfined(),
     ]);
     const last = location.match(/last location=Location\[gps\s+(-?[\d.]+),(-?[\d.]+)/);
@@ -196,6 +198,11 @@ export class Device extends EventEmitter {
       { name: 'Zona horaria del proxy', ok: zone === geo.timezone, detail: zone },
       { name: 'Idioma del proxy', ok: locale === geo.locale, detail: locale || 'sin definir' },
     ];
+  }
+
+  /** Petición hecha desde dentro de Android, que no trae curl. */
+  httpGet(host) {
+    return this.shell(`printf 'GET / HTTP/1.1\\r\\nHost: ${host}\\r\\nConnection: close\\r\\n\\r\\n' | timeout 60 nc -w 30 ${host} 80`);
   }
 
   installApk(file) { return this.adb('-s', `emulator-${this.port}`, 'install', '-r', file); }

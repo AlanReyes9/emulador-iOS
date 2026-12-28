@@ -11,6 +11,7 @@ jobs:
     timeout-minutes: 30
     env:
       CONFINE: '0'
+      DIAG: '1'
       EMULATOR_ARGS: -no-window -no-audio -gpu swiftshader
       SCREENSHOT: ${{ github.workspace }}/android.png
     steps:
