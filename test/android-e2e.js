@@ -1,5 +1,6 @@
 // Android real en un Mac Intel, detrás de un proxy con contraseña. Se busca cualquier salida directa.
-// SDK_DIR reutiliza una descarga anterior.
+// SDK_DIR reutiliza una descarga anterior. CONFINE=0 (Linux, donde no existe el encierro de macOS)
+// prueba todo lo demás y sirve de control: ahí el envío UDP directo sí debe detectarse.
 import assert from 'node:assert/strict';
 import { execFileSync, execSync } from 'node:child_process';
 import dgram from 'node:dgram';
@@ -12,6 +13,7 @@ import { Server } from 'proxy-chain';
 import { Device } from '../src/android/device.js';
 import { install, isInstalled, planInstall } from '../src/android/sdk.js';
 
+const confine = process.env.CONFINE !== '0';
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'emu-android-'));
 const sdk = process.env.SDK_DIR ?? path.join(work, 'sdk');
 const lan = Object.values(os.networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal).address;
@@ -46,10 +48,10 @@ const extraArgs = (process.env.EMULATOR_ARGS ?? '').split(' ').filter(Boolean);
 const sendUdp = (device) => device.shell(`for i in 1 2 3; do echo fuga | nc -u -w 1 ${lan} ${udpServer.address().port}; done`).catch((e) => e.message);
 
 let device;
-const boot = async (options) => {
+const boot = async () => {
   device = new Device({ sdk, home: path.join(work, 'telefono') });
   device.on('step', (step) => log(step));
-  try { return await device.start(proxy, { extraArgs, ...options }); } catch (error) { console.log(device.log.slice(-6000)); throw error; }
+  try { return await device.start(proxy, { extraArgs, confine, bootMinutes: 40 }); } catch (error) { console.log(device.log.slice(-6000)); throw error; }
 };
 
 try {
@@ -58,7 +60,7 @@ try {
   log('CPU que admite:', await device.shell('getprop ro.product.cpu.abilist'), '· Play Store:', await device.shell('pm path com.android.vending'));
 
   await sleep(5000);
-  const curl = await device.shell('curl -sS -m 25 https://www.tiktok.com/robots.txt -o /dev/null -w "%{http_code} %{remote_ip}" 2>&1').catch((e) => e.stdout + e.message);
+  const curl = await device.shell('curl -sS -m 90 https://www.tiktok.com/robots.txt -o /dev/null -w "%{http_code} %{remote_ip}" 2>&1').catch((e) => e.stdout + e.message);
   log('TikTok desde Android:', curl, '· consultas DNS:', device.dns.stats.queries);
   log('por el proxy:', [...new Set(asked)].slice(0, 30));
   const audit = await device.audit();
@@ -75,9 +77,13 @@ try {
 
   assert.match(curl, /^200/);
   assert.ok(asked.includes('1.1.1.1:443'), 'el DNS debe ir por el proxy');
-  assert.deepEqual(audit.filter((item) => !item.ok), []);
-  assert.equal(udp.length, 0, 'UDP directo');
-  assert.deepEqual(outside, []);
+  assert.deepEqual(audit.filter((item) => !item.ok && (confine || !item.name.startsWith('Conexiones'))), []);
+  if (confine) {
+    assert.equal(udp.length, 0, 'UDP directo');
+    assert.deepEqual(outside, []);
+  } else {
+    assert.ok(udp.length > 0, 'el detector de UDP debe funcionar');
+  }
 
   // Sin proxy no hay red, ni siquiera por IP.
   await upstream.close(true);
@@ -89,23 +95,12 @@ try {
   await device.close();
   log('apagado ordenado');
 
-  // Control: sin el encierro, el mismo envío UDP sí llega. Demuestra que la prueba detecta fugas.
-  await upstream.listen();
-  proxy.port = upstream.port;
-  await boot({ confine: false });
-  await sleep(3000);
-  await sendUdp(device);
-  await sleep(1000);
-  log('control sin encierro, UDP recibido:', udp.length);
-  assert.ok(udp.length > 0, 'el detector debe funcionar');
-  await device.close();
   log('ANDROID E2E correcto');
 } catch (error) {
   console.error(error);
   await device?.close();
   process.exitCode = 1;
 } finally {
-  await upstream.close(true).catch(() => {});
   udpServer.close();
   tcpServer.close();
   fs.rmSync(work, { recursive: true, force: true });

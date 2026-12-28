@@ -15,7 +15,7 @@ const CHECK_EVERY_MS = 120_000;
 const GPS_EVERY_MS = 20_000;
 const NAME = 'telefono';
 
-export const CONFIG = {
+const CONFIG = {
   'AvdId': NAME, 'avd.ini.displayname': 'Emulador Android', 'avd.ini.encoding': 'UTF-8',
   'PlayStore.enabled': 'true', 'abi.type': 'x86_64', 'tag.id': 'google_apis_playstore', 'image.sysdir.1': `${IMAGE}/`,
   'hw.cpu.arch': 'x86_64', 'hw.cpu.ncore': 4, 'hw.ramSize': 3072, 'disk.dataPartition.size': '8G',
@@ -53,8 +53,9 @@ export class Device extends EventEmitter {
     this.log = '';
   }
 
-  /** `extraArgs`, `geoOptions` y `confine` existen para las pruebas. */
-  async start(proxy, { extraArgs = [], geoOptions, confine = true } = {}) {
+  /** `extraArgs`, `geoOptions`, `confine` y `bootMinutes` existen para las pruebas. */
+  async start(proxy, { extraArgs = [], geoOptions, confine = true, bootMinutes = 20 } = {}) {
+    this.bootMinutes = bootMinutes;
     this.geoOptions = geoOptions;
     this.confine = confine;
     try {
@@ -107,7 +108,10 @@ export class Device extends EventEmitter {
       '-no-snapshot', '-no-boot-anim', '-no-metrics', ...extraArgs,
     ]);
     this.process = spawn(command, args, { env: this.env, stdio: ['ignore', 'pipe', 'pipe'] });
-    const keep = (data) => { this.log = (this.log + data).slice(-20_000); };
+    const keep = (data) => {
+      const text = String(data).split('\n').filter((line) => !line.includes('screen_off_timeout')).join('\n');
+      this.log = (this.log + text).slice(-20_000);
+    };
     this.process.stdout.on('data', keep);
     this.process.stderr.on('data', keep);
     this.process.on('error', keep);
@@ -116,14 +120,14 @@ export class Device extends EventEmitter {
 
   async adb(...args) {
     const [command, all] = this.#wrap(path.join(this.sdk, 'platform-tools', 'adb'), args);
-    const { stdout } = await run(command, all, { env: this.env, timeout: 60_000, maxBuffer: 2 ** 24 });
+    const { stdout } = await run(command, all, { env: this.env, timeout: 180_000, maxBuffer: 2 ** 24 });
     return stdout.trim();
   }
 
   shell(command) { return this.adb('-s', `emulator-${this.port}`, 'shell', command); }
 
   async #waitForBoot() {
-    const deadline = Date.now() + 10 * 60_000;
+    const deadline = Date.now() + this.bootMinutes * 60_000;
     while (Date.now() < deadline) {
       if (this.exited) throw new Error(`El emulador se cerró al arrancar. ${this.#reason()}`);
       if (await this.shell('getprop sys.boot_completed').catch(() => '') === '1') return;

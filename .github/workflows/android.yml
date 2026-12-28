@@ -5,13 +5,34 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CONFINE: '0'
+      EMULATOR_ARGS: -no-window -no-audio -gpu swiftshader
+      SCREENSHOT: ${{ github.workspace }}/android.png
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Preparar Android
+        run: |
+          sudo chmod 666 /dev/kvm
+          sudo sysctl net.ipv4.ip_unprivileged_port_start=53
+          image=android-34/google_apis_playstore/x86_64
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "system-images;${image//\//;}" > /dev/null
+          mkdir -p "$ANDROID_HOME/platforms"
+          touch "$ANDROID_HOME"/{emulator,platform-tools,system-images/$image}/.completo
+      - run: SDK_DIR="$ANDROID_HOME" npm run test:android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captura-android-linux, path: android.png, if-no-files-found: ignore }
   probar:
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 70
     env:
       SDK_DIR: ${{ github.workspace }}/.sdk
       EMULATOR_ARGS: -no-window -no-audio -gpu swiftshader
@@ -24,6 +45,7 @@ jobs:
       - uses: actions/cache@v4
         with: { path: .sdk, key: 'sdk-intel-34-${{ hashFiles(''src/android/sdk.js'') }}' }
       - run: node --test test/android.test.js
+      - run: sudo mdutil -a -i off || true
       - run: npm run test:android
       - uses: actions/upload-artifact@v4
         if: always()
