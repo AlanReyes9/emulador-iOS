@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Emulador Android</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="android.css">
+</head>
+<body>
+  <aside>
+    <section id="setup" hidden>
+      <h1>Instalar Android</h1>
+      <p>Se descarga una sola vez de Google (<span id="size">unos 2 GB</span>), con tu conexión normal. Necesitas 12 GB libres.</p>
+      <label>Licencia de Android<textarea id="license" readonly rows="14">Cargando…</textarea></label>
+      <button id="install" class="primary" disabled>Aceptar licencia e instalar</button>
+      <div id="downloading" hidden>
+        <progress id="bar" max="1" value="0"></progress>
+        <p id="progress"></p>
+        <button id="cancel">Cancelar</button>
+      </div>
+    </section>
+
+    <form id="form" hidden>
+      <h1>Proxy</h1>
+      <label class="wide">Pegar proxy completo
+        <input id="paste" placeholder="servidor:puerto:usuario:contraseña" autocomplete="off" spellcheck="false">
+      </label>
+      <label>Tipo
+        <select name="scheme">
+          <option value="http">HTTP</option>
+          <option value="https">HTTPS</option>
+          <option value="socks5">SOCKS5</option>
+        </select>
+      </label>
+      <label>Puerto<input name="port" inputmode="numeric" required autocomplete="off"></label>
+      <label class="wide">Servidor<input name="host" required autocomplete="off" spellcheck="false"></label>
+      <label class="wide">Usuario<input name="username" required autocomplete="off" spellcheck="false"></label>
+      <label class="wide">Contraseña<input name="password" type="password" required autocomplete="off"></label>
+      <button id="connect" class="wide primary">Encender teléfono</button>
+      <button type="button" id="wipe" class="wide">Borrar teléfono…</button>
+    </form>
+    <p id="step" role="status" hidden></p>
+    <p id="error" role="alert" hidden></p>
+
+    <section id="status" hidden>
+      <h2>Ubicación del teléfono</h2>
+      <dl>
+        <dt>Lugar</dt><dd id="place"></dd>
+        <dt>IP de salida</dt><dd id="ip"></dd>
+        <dt>Coordenadas</dt><dd id="coords"></dd>
+        <dt>Zona horaria</dt><dd id="timezone"></dd>
+        <dt>Idioma</dt><dd id="locale"></dd>
+        <dt>Proxy</dt><dd id="health"></dd>
+      </dl>
+      <button id="audit">Comprobar fugas</button>
+      <ul id="results"></ul>
+      <p>Instala las apps desde Play Store, dentro del teléfono.</p>
+      <button id="apk">Instalar un archivo APK…</button>
+    </section>
+  </aside>
+  <script type="module" src="android.js"></script>
+</body>
+</html>

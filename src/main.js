@@ -1,38 +1,18 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
-import { app, BrowserWindow, ipcMain, safeStorage } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
 import { DEFAULT_DEVICE, DEVICES } from './devices.js';
 import { lockDownProcess, Phone } from './phone.js';
 import { parseProxy } from './proxy.js';
+import { loadSettings, saveSettings } from './settings.js';
 
 lockDownProcess();
 
 const root = path.join(import.meta.dirname, '..');
-const settingsFile = () => path.join(app.getPath('userData'), 'proxy.json');
 let window;
 let phone;
 let connecting;
 
 const send = (channel, data) => { if (window && !window.isDestroyed()) window.webContents.send(channel, data); };
-
-// En Linux sin llavero, Electron «cifra» con una clave fija: ahí no se guarda la contraseña.
-const canEncrypt = () => safeStorage.isEncryptionAvailable()
-  && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text');
-
-async function loadSettings() {
-  try {
-    const { secret, ...settings } = JSON.parse(await fs.readFile(settingsFile(), 'utf8'));
-    if (secret && canEncrypt()) settings.password = safeStorage.decryptString(Buffer.from(secret, 'base64'));
-    return settings;
-  } catch {
-    return {};
-  }
-}
-
-async function saveSettings({ password, ...settings }) {
-  if (canEncrypt()) settings.secret = safeStorage.encryptString(password).toString('base64');
-  await fs.writeFile(settingsFile(), JSON.stringify(settings), { mode: 0o600 });
-}
 
 async function disconnect() {
   const old = phone;

@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
 import tls from 'node:tls';
 import { Server } from 'proxy-chain';
 
@@ -58,58 +60,62 @@ export async function startForwarder(proxy) {
   };
 }
 
-/** GET https a través del puente. Devuelve el cuerpo como texto. */
-export function getThrough(forwarder, url, { timeout = 15000, ca } = {}) {
-  const target = new URL(url);
-  const port = Number(target.port || 443);
+/** Abre una conexión TCP con el destino a través del puente. */
+export function openTunnel(forwarder, host, port, { timeout = 15000 } = {}) {
   const auth = Buffer.from(`${forwarder.username}:${forwarder.password}`).toString('base64');
   return new Promise((resolve, reject) => {
-    let tunnel;
-    let secure;
-    const finish = (fn, value) => {
-      clearTimeout(timer);
-      fn(value);
-      secure?.destroy();
-      tunnel?.destroy();
-    };
-    const timer = setTimeout(() => finish(reject, new Error('El proxy no respondió a tiempo.')), timeout);
-    const fail = (error) => finish(reject, error);
-
     const connect = http.request({
       host: '127.0.0.1',
       port: forwarder.port,
       method: 'CONNECT',
-      path: `${target.hostname}:${port}`,
+      path: `${host}:${port}`,
       headers: { 'Proxy-Authorization': `Basic ${auth}` },
       agent: false,
     });
-    connect.on('error', fail);
+    const timer = setTimeout(() => connect.destroy(new Error('El proxy no respondió a tiempo.')), timeout);
+    connect.on('error', (error) => { clearTimeout(timer); reject(error); });
     connect.on('connect', (res, socket) => {
-      tunnel = socket;
-      socket.on('error', fail);
-      if (res.statusCode !== 200) return fail(proxyError(res.statusCode));
-      secure = tls.connect({ socket, servername: target.hostname, ca });
-      secure.on('error', fail);
-      secure.on('secureConnect', () => {
-        const req = http.request({
-          createConnection: () => secure,
-          host: target.hostname,
-          path: target.pathname + target.search,
-          headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
-        }, (reply) => {
-          let body = '';
-          reply.setEncoding('utf8');
-          reply.on('data', (chunk) => { body += chunk; });
-          reply.on('error', fail);
-          reply.on('end', () => (reply.statusCode === 200
-            ? finish(resolve, body)
-            : fail(new Error(`${target.hostname} respondió ${reply.statusCode}.`))));
-        });
-        req.on('error', fail);
-        req.end();
-      });
+      clearTimeout(timer);
+      if (res.statusCode === 200) return resolve(socket);
+      socket.destroy();
+      reject(proxyError(res.statusCode));
     });
     connect.end();
+  });
+}
+
+/** Agente https cuyas conexiones van siempre por el puente. */
+export function tunnelAgent(forwarder, { ca, ...options } = {}) {
+  const agent = new https.Agent(options);
+  agent.createConnection = (target, done) => {
+    openTunnel(forwarder, target.host, target.port).then((socket) => {
+      const secure = tls.connect({ socket, servername: net.isIP(target.host) ? undefined : target.host, host: target.host, ca });
+      socket.on('error', (error) => secure.destroy(error));
+      done(null, secure);
+    }).catch(done);
+  };
+  return agent;
+}
+
+/** GET https a través del puente. Devuelve el cuerpo como texto. */
+export function getThrough(forwarder, url, { timeout = 15000, ca } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, {
+      agent: tunnelAgent(forwarder, { ca }),
+      headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
+    }, (reply) => {
+      let body = '';
+      reply.setEncoding('utf8');
+      reply.on('data', (chunk) => { body += chunk; });
+      reply.on('error', reject);
+      reply.on('end', () => {
+        clearTimeout(timer);
+        if (reply.statusCode === 200) resolve(body);
+        else reject(new Error(`${new URL(url).hostname} respondió ${reply.statusCode}.`));
+      });
+    });
+    const timer = setTimeout(() => req.destroy(new Error('El proxy no respondió a tiempo.')), timeout);
+    req.on('error', (error) => { clearTimeout(timer); reject(error); });
   });
 }
 

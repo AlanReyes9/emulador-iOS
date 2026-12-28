@@ -1,0 +1,34 @@
+{
+  "appId": "local.emulador.android",
+  "productName": "Emulador Android",
+  "files": [
+    "src/**",
+    "ui/**"
+  ],
+  "mac": {
+    "category": "public.app-category.developer-tools",
+    "identity": "-",
+    "target": [
+      {
+        "target": "dmg",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "hardenedRuntime": false,
+    "gatekeeperAssess": false,
+    "icon": "build/android.png"
+  },
+  "dmg": {
+    "title": "Emulador Android"
+  },
+  "artifactName": "Emulador-Android-${version}-intel.${ext}",
+  "directories": {
+    "output": "dist/android"
+  },
+  "extraMetadata": {
+    "name": "emulador-android",
+    "main": "src/android/main.js"
+  }
+}

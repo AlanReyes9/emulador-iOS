@@ -1,0 +1,57 @@
+name: Emulador Android para Mac Intel
+on:
+  push:
+    paths: ['src/**', 'ui/android*', 'test/android*', 'package*.json', 'electron-builder.android.json', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  probar:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    env:
+      SDK_DIR: ${{ github.workspace }}/.sdk
+      EMULATOR_ARGS: -no-window -no-audio -gpu swiftshader
+      SCREENSHOT: ${{ github.workspace }}/android.png
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/cache@v4
+        with: { path: .sdk, key: 'sdk-intel-34-${{ hashFiles(''src/android/sdk.js'') }}' }
+      - run: node --test test/android.test.js
+      - run: npm run test:android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captura-android, path: android.png, if-no-files-found: ignore }
+  dmg:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run dist:android -- --publish never
+      - name: Abrir la app desde el instalador
+        run: |
+          hdiutil attach dist/android/*.dmg -mountpoint /tmp/instalador -nobrowse
+          cp -R "/tmp/instalador/Emulador Android.app" /tmp/
+          codesign --verify --deep --strict "/tmp/Emulador Android.app"
+          "/tmp/Emulador Android.app/Contents/MacOS/Emulador Android" & pid=$!
+          sleep 15
+          kill -0 $pid
+          screencapture -x captura.png || true
+          kill $pid
+          hdiutil detach /tmp/instalador
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Emulador-Android-Mac-Intel
+          path: |
+            dist/android/*.dmg
+            captura.png
+          if-no-files-found: error

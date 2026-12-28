@@ -1,13 +1,16 @@
 {
   "name": "emulador-ios",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Navegador con forma de iPhone, todo el tráfico por proxy autenticado y sin fugas WebRTC",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/proxy.test.js && electron test/e2e.js",
-    "dist": "electron-builder --mac --x64"
+    "test": "node --test test/*.test.js && electron test/e2e.js",
+    "dist": "electron-builder --mac --x64",
+    "start:android": "electron src/android/main.js",
+    "test:android": "node test/android-e2e.js",
+    "dist:android": "electron-builder --mac --x64 --config electron-builder.android.json"
   },
   "dependencies": {
     "proxy-chain": "^3.0.4"
@@ -22,7 +25,9 @@
     "productName": "Emulador iOS",
     "files": [
       "src/**",
-      "ui/**"
+      "ui/**",
+      "!src/android/**",
+      "!ui/android*"
     ],
     "mac": {
       "category": "public.app-category.developer-tools",
@@ -36,7 +41,8 @@
         }
       ],
       "hardenedRuntime": false,
-      "gatekeeperAssess": false
+      "gatekeeperAssess": false,
+      "icon": "build/ios.png"
     },
     "dmg": {
       "title": "Emulador iOS"
