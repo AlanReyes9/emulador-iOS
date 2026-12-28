@@ -1,0 +1,35 @@
+name: Android en Linux (prueba rápida)
+on:
+  push:
+    paths: ['src/**', 'test/android*', 'package*.json', '.github/workflows/android-linux.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CONFINE: '0'
+      EMULATOR_ARGS: -no-window -no-audio -gpu swiftshader
+      SCREENSHOT: ${{ github.workspace }}/android.png
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Preparar Android
+        run: |
+          sudo chmod 666 /dev/kvm
+          sudo rm /etc/resolv.conf
+          sudo systemctl disable --now systemd-resolved
+          echo 'nameserver 1.1.1.1' | sudo tee /etc/resolv.conf
+          sudo sysctl net.ipv4.ip_unprivileged_port_start=53
+          image=android-34/google_apis_playstore/x86_64
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "system-images;${image//\//;}" > /dev/null
+          mkdir -p "$ANDROID_HOME/platforms"
+          touch "$ANDROID_HOME"/{emulator,platform-tools,system-images/$image}/.completo
+      - run: SDK_DIR="$ANDROID_HOME" npm run test:android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captura-android-linux, path: android.png, if-no-files-found: ignore }
