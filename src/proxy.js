@@ -37,6 +37,7 @@ export async function startForwarder(proxy) {
   const upstreamProxyUrl = proxyUrl(proxy);
   const username = 'phone';
   const password = crypto.randomBytes(24).toString('hex');
+  const passed = new Map(); // peticiones por destino, para comprobar que algo pasó por aquí
   const server = new Server({
     host: '127.0.0.1',
     port: 0,
@@ -47,6 +48,8 @@ export async function startForwarder(proxy) {
       for (let i = raw.length - 2; i >= 0; i -= 2) {
         if (raw[i].toLowerCase() === 'proxy-connection') raw.splice(i, 2);
       }
+      if (passed.size > 5000) passed.clear();
+      passed.set(req.hostname, (passed.get(req.hostname) ?? 0) + 1);
       return { upstreamProxyUrl };
     },
   });
@@ -56,6 +59,7 @@ export async function startForwarder(proxy) {
     port: server.port,
     username,
     password,
+    passed: (host) => passed.get(host) ?? 0,
     close: () => server.close(true),
   };
 }

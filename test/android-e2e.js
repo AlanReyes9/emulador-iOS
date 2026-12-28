@@ -89,9 +89,9 @@ try {
 
   assert.ok(connections.length > 0, 'hay que estar mirando el proceso correcto');
   assert.match(tiktok, /^HTTP\/1\.1 [23]/);
-  assert.match(audit[0].detail, /^\d+(\.\d+){3}$/, 'Android debe tener internet');
+  assert.match(audit[0].detail, /^\d+(\.\d+){3}/, 'Android debe tener internet');
   assert.ok(asked.includes('1.1.1.1:443'), 'el DNS debe ir por el proxy');
-  assert.deepEqual(audit.filter((item) => !item.ok && !(confine && item.ok === null) && (confine || !item.name.startsWith('Conexiones')) && !(geoOptions && item.name.includes('IP del proxy'))), []);
+  assert.deepEqual(audit.filter((item) => !item.ok && !(confine && item.ok === null) && (confine || !item.name.startsWith('Conexiones'))), []);
   if (confine) {
     assert.equal(udp.length, 0, 'UDP directo');
     assert.deepEqual(outside, []);

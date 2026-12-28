@@ -40,6 +40,8 @@ for (const kind of ['http', 'socks5']) {
     const geo = await lookupGeo(forwarder, world.geoOptions);
     assert.equal(geo.ip, '203.0.113.7');
     assert.deepEqual(world.asked, ['geo.test:443']);
+    assert.equal(forwarder.passed('geo.test'), 1);
+    assert.equal(forwarder.passed('otro.test'), 0);
     await forwarder.close();
   });
 

@@ -14,6 +14,7 @@ const run = promisify(execFile);
 const CHECK_EVERY_MS = 120_000;
 const GPS_EVERY_MS = 20_000;
 const NAME = 'telefono';
+const IP_SERVICE = 'api.ipify.org';
 
 const CONFIG = {
   'AvdId': NAME, 'avd.ini.displayname': 'Emulador Android', 'avd.ini.encoding': 'UTF-8',
@@ -198,17 +199,23 @@ export class Device extends EventEmitter {
   /** Lee del propio Android lo que verían las apps. */
   async audit() {
     const { geo } = this;
+    const before = this.forwarder.passed(IP_SERVICE);
     const [zone, locale, location, seenIp, sealed] = await Promise.all([
       this.shell('getprop persist.sys.timezone'),
       this.#locale(),
       this.shell('dumpsys location'),
-      this.httpGet('api.ipify.org').then((reply) => reply.split(/\s+/).at(-1)).catch(() => ''),
+      this.httpGet(IP_SERVICE).then((reply) => reply.split(/\s+/).at(-1)).catch(() => ''),
       isConfined(),
     ]);
     const last = location.match(/last location=Location\[gps\s+(-?[\d.]+),(-?[\d.]+)/);
     const near = last && Math.abs(last[1] - geo.latitude) < 0.01 && Math.abs(last[2] - geo.longitude) < 0.01;
     return [
-      { name: 'Android sale con la IP del proxy', ok: seenIp === geo.ip, detail: seenIp || 'sin conexión' },
+      {
+        name: 'Android sale por el proxy',
+        ok: net.isIP(seenIp) > 0 && this.forwarder.passed(IP_SERVICE) > before,
+        // Un proxy rotativo puede dar otra IP en cada conexión: no es una fuga.
+        detail: !seenIp ? 'sin conexión' : seenIp === geo.ip ? seenIp : `${seenIp} (el proxy cambia de IP; la ubicación es de ${geo.ip})`,
+      },
       { name: 'Conexiones fuera del proxy bloqueadas', ok: sealed, detail: 'UDP, WebRTC, QUIC e IPv6 sin salida' },
       { name: 'Ubicación GPS del proxy', ok: last ? near : null, detail: last ? `${last[1]}, ${last[2]}` : 'ninguna app la ha pedido todavía' },
       { name: 'Zona horaria del proxy', ok: zone === geo.timezone, detail: zone },
