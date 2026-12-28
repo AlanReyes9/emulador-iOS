@@ -121,14 +121,18 @@ try {
     }
     throw new Error(`No se encontró ${pattern} en los ajustes`);
   };
-  await shell('am start -a android.settings.DEVICE_INFO_SETTINGS');
-  await sleep(3000);
-  // Esta pantalla cambia cada segundo («Uptime») y uiautomator no logra leerla: es la última fila.
-  const build = { x: 226, y: 2096 };
-  for (let i = 0; i < 5; i += 1) await shell('input swipe 500 1500 500 400 300');
-  await sleep(1500);
-  await shell(Array(7).fill(`input tap ${build.x} ${build.y}`).join('; '));
-  await sleep(2000);
+  // «Información del teléfono» cambia cada segundo («Uptime») y uiautomator no logra leerla: el
+  // número de compilación es la última fila, y se comprueba que los toques hicieron efecto.
+  const developer = () => shell('settings get global development_settings_enabled');
+  for (let i = 0; i < 5 && await developer() !== '1'; i += 1) {
+    await shell('am force-stop com.android.settings; am start -a android.settings.DEVICE_INFO_SETTINGS');
+    await sleep(5000);
+    for (let k = 0; k < 5; k += 1) await shell('input swipe 500 1500 500 400 300');
+    await sleep(1500);
+    await shell(Array(7).fill('input tap 226 2096').join('; '));
+    await sleep(2000);
+  }
+  assert.equal(await developer(), '1', 'siete toques en el número de compilación');
   await shell('am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS');
   await sleep(3000);
   const entry = await find(/^Select mock location app$/i);
