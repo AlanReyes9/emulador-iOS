@@ -182,19 +182,20 @@ export class Device extends EventEmitter {
   /** Lee del propio Android lo que verían las apps. */
   async audit() {
     const { geo } = this;
-    const [zone, locale, location, seenIp, sealed] = await Promise.all([
+    const [zone, config, location, seenIp, sealed] = await Promise.all([
       this.shell('getprop persist.sys.timezone'),
-      this.shell('getprop persist.sys.locale'),
+      this.shell('am get-config'),
       this.shell('dumpsys location'),
       this.httpGet('api.ipify.org').then((reply) => reply.split(/\s+/).at(-1)).catch(() => ''),
       isConfined(),
     ]);
     const last = location.match(/last location=Location\[gps\s+(-?[\d.]+),(-?[\d.]+)/);
+    const locale = config.match(/config: (?:mcc\d+-)?(?:mnc\d+-)?([a-z]{2,3})-r([A-Z]{2})/)?.slice(1).join('-');
     const near = last && Math.abs(last[1] - geo.latitude) < 0.01 && Math.abs(last[2] - geo.longitude) < 0.01;
     return [
-      { name: 'Android sale con la IP del proxy', ok: seenIp ? seenIp === geo.ip : false, detail: seenIp || 'sin conexión' },
+      { name: 'Android sale con la IP del proxy', ok: seenIp === geo.ip, detail: seenIp || 'sin conexión' },
       { name: 'Conexiones fuera del proxy bloqueadas', ok: sealed, detail: 'UDP, WebRTC, QUIC e IPv6 sin salida' },
-      { name: 'Ubicación GPS del proxy', ok: !!near, detail: last ? `${last[1]}, ${last[2]}` : 'sin posición todavía' },
+      { name: 'Ubicación GPS del proxy', ok: last ? near : null, detail: last ? `${last[1]}, ${last[2]}` : 'ninguna app la ha pedido todavía' },
       { name: 'Zona horaria del proxy', ok: zone === geo.timezone, detail: zone },
       { name: 'Idioma del proxy', ok: locale === geo.locale, detail: locale || 'sin definir' },
     ];
@@ -202,7 +203,7 @@ export class Device extends EventEmitter {
 
   /** Petición hecha desde dentro de Android, que no trae curl. */
   httpGet(host) {
-    return this.shell(`printf 'GET / HTTP/1.1\\r\\nHost: ${host}\\r\\nConnection: close\\r\\n\\r\\n' | timeout 60 nc -w 30 ${host} 80`);
+    return this.shell(`(printf 'GET / HTTP/1.1\\r\\nHost: ${host}\\r\\nConnection: close\\r\\n\\r\\n'; sleep 10) | timeout 60 nc -w 30 ${host} 80`);
   }
 
   installApk(file) { return this.adb('-s', `emulator-${this.port}`, 'install', '-r', file); }

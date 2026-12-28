@@ -136,7 +136,7 @@ $('audit').addEventListener('click', () => busy($('audit'), 'Comprobando…', as
   const items = await call('audit');
   $('results').replaceChildren(...items.map(({ name, ok, detail }) => {
     const li = document.createElement('li');
-    li.className = ok ? 'ok' : 'bad';
+    li.className = ok === null ? '' : ok ? 'ok' : 'bad';
     const small = document.createElement('small');
     small.textContent = detail;
     li.append(name, small);

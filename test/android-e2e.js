@@ -44,6 +44,8 @@ const tcpServer = net.createServer((socket) => { tcp.push(socket.remoteAddress);
 await new Promise((done) => tcpServer.listen(0, '0.0.0.0', done));
 
 const proxy = { scheme: 'http', host: '127.0.0.1', port: upstream.port, username: 'ana', password: 'cl@ve' };
+// Con GEO_URL se simula que el proxy está en otro país.
+const geoOptions = process.env.GEO_URL ? { services: [process.env.GEO_URL] } : undefined;
 const extraArgs = (process.env.EMULATOR_ARGS ?? '').split(' ').filter(Boolean);
 const sendUdp = (device) => device.shell(`for i in 1 2 3; do echo fuga | timeout 3 nc -u -w 1 ${lan} ${udpServer.address().port}; done; true`).catch((e) => e.message);
 
@@ -51,7 +53,7 @@ let device;
 const boot = async () => {
   device = new Device({ sdk, home: path.join(work, 'telefono') });
   device.on('step', (step) => log(step));
-  try { return await device.start(proxy, { extraArgs, confine, bootMinutes: 40 }); } catch (error) { console.log(device.log.slice(-6000)); throw error; }
+  try { return await device.start(proxy, { extraArgs, geoOptions, confine, bootMinutes: 40 }); } catch (error) { console.log(device.log.slice(-6000)); throw error; }
 };
 
 try {
@@ -61,12 +63,11 @@ try {
 
   await sleep(5000);
   const tiktok = (await device.httpGet('www.tiktok.com').catch((e) => String(e.stdout) + e.message)).split('\n')[0];
-  if (process.env.DIAG) {
-    for (const c of ['getprop | grep -i -E "locale|language"', 'settings get system system_locales', 'am get-config | head -3', 'dumpsys location | grep -i -A12 "gps provider"', 'dumpsys location | grep -iE "location\\[" | head']) log('$', c, '\n' + await device.shell(c).catch((e) => e.message));
-    log(device.log.split('\n').filter((l) => /locale|proxy|dns|timezone/i.test(l)).join('\n').slice(0, 3000));
-  }
   log('TikTok desde Android:', tiktok, '· consultas DNS:', device.dns.stats.queries);
   log('por el proxy:', [...new Set(asked)].slice(0, 30));
+  // Mapas pide la posición: así se ve qué coordenadas reciben las apps.
+  await device.shell('pm grant com.google.android.apps.maps android.permission.ACCESS_FINE_LOCATION; pm grant com.google.android.apps.maps android.permission.ACCESS_COARSE_LOCATION; monkey -p com.google.android.apps.maps 1').catch((e) => log(e.message));
+  await sleep(20000);
   const audit = await device.audit();
   log(audit);
 
@@ -80,8 +81,9 @@ try {
   }
 
   assert.match(tiktok, /^HTTP\/1\.1 [23]/);
+  assert.match(audit[0].detail, /^\d+(\.\d+){3}$/, 'Android debe tener internet');
   assert.ok(asked.includes('1.1.1.1:443'), 'el DNS debe ir por el proxy');
-  assert.deepEqual(audit.filter((item) => !item.ok && (confine || !item.name.startsWith('Conexiones'))), []);
+  assert.deepEqual(audit.filter((item) => !item.ok && (confine || !item.name.startsWith('Conexiones')) && !(geoOptions && item.name.includes('IP del proxy'))), []);
   if (confine) {
     assert.equal(udp.length, 0, 'UDP directo');
     assert.deepEqual(outside, []);
