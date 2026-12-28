@@ -71,11 +71,11 @@ class MainActivity : Activity() {
         pass = field("Contraseña", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         Settings(this).load()?.let(::fill)
         host.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(value: Editable) {
-                ProxyConfig.paste("$value", scheme())?.let(::fill)
-            }
+            private var pasted = false
+            // Al teclear no se completa nada: «servidor:8» ya parecería una línea terminada.
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { pasted = count - before > 3 }
+            override fun afterTextChanged(value: Editable) { if (pasted) ProxyConfig.paste("$value", scheme())?.let(::fill) }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
         })
 
         toggle = Button(this).apply {
@@ -102,6 +102,7 @@ class MainActivity : Activity() {
     }
 
     private fun connect() {
+        ProxyConfig.paste("${host.text}", scheme())?.let(::fill)
         val config = try {
             ProxyConfig.of(scheme(), "${host.text}", "${port.text}", "${user.text}", "${pass.text}")
         } catch (e: IllegalArgumentException) {

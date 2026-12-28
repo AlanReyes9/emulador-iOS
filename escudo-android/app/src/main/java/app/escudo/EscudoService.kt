@@ -14,6 +14,7 @@ import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import hev.htproxy.TProxyService
 import java.io.File
 import java.io.IOException
@@ -173,6 +174,7 @@ class EscudoService : VpnService() {
                 socket.connect(InetSocketAddress(address, port), 15_000)
                 return socket
             } catch (e: IOException) {
+                Log.w("Escudo", "Conexión con el proxy: ${e.message}")
                 socket.close()
                 last = e
             }

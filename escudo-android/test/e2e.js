@@ -94,6 +94,8 @@ try {
   await booted();
   const sdk = Number(await shell('getprop ro.build.version.sdk'));
   log('Android', await shell('getprop ro.build.version.release'));
+  while (!/ 0% packet loss/.test(await shell('ping -c 1 -W 2 10.0.2.2'))) await sleep(1000);
+  await sleep(5000);
   const control = await attempt();
   log('control sin Escudo:', control.direct.length, 'directos,', control.dns.length, 'DNS');
   assert.ok(control.direct.some((l) => /UDP|udp/.test(l)) && control.direct.some((l) => /Flags/.test(l)) && control.direct.some((l) => /ICMP/.test(l)), 'el detector debe funcionar');
@@ -178,7 +180,7 @@ try {
   failed = true;
   console.error(error);
   await shot('fallo').catch(() => {});
-  console.error(await shell('logcat -d -t 400 | grep -iE "escudo|AndroidRuntime|vpn" | tail -60'));
+  console.error(await shell('logcat -d | grep -E " (Escudo|Vpn|VpnManagerService) *:|FATAL|E AndroidRuntime" | tail -40'));
 } finally {
   await proxy.close(true).catch(() => {});
   spawn('sudo', ['-n', 'pkill', 'tcpdump']);
