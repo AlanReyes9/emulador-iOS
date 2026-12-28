@@ -79,6 +79,9 @@ async function waitFor(what, pattern, seconds = 60) {
     nodes = await screen();
     const found = nodes.find((n) => pattern.test(n.text));
     if (found) return found;
+    // El emulador de pruebas va justo de potencia y a veces Android mismo se atasca.
+    const wait = nodes.find((n) => n.text === 'Wait');
+    if (wait && nodes.some((n) => /isn't responding/.test(n.text))) await tap(wait);
   }
   throw new Error(`No apareció ${what}. En pantalla: ${nodes.map((n) => n.text).filter(Boolean).join(' | ')}`);
 }
@@ -177,11 +180,26 @@ try {
   await waitFor('el bloqueo activo', /Si Escudo se cierra/, 15);
   await shot('bloqueo');
 
-  await shell('am force-stop app.escudo');
-  await shell('pm disable-user --user 0 app.escudo');
+  // Cierre inesperado: Android la vuelve a encender sola.
+  asked.length = 0;
+  await shell('kill -9 $(pidof app.escudo)');
+  const crashed = await attempt(true);
+  log('durante un cierre inesperado:', crashed.direct.length, 'directos,', crashed.dns.length, 'DNS');
+  assert.deepEqual(crashed.direct, []);
+  let back = '';
+  for (let i = 0; i < 20 && !/HTTP/.test(back); i += 1) back = await web('example.com');
+  log('se recupera sola:', back);
+  assert.ok(/HTTP/.test(back) && asked.includes('example.com:80'));
+  await sealed('tras recuperarse', true);
+
+  // Desactivada del todo. Android no abre conexiones, pero sí deja salir los nombres consultados
+  // por DNS: es un fallo suyo que ninguna app puede tapar estando cerrada (ver README).
+  await shell('am force-stop app.escudo; pm disable-user --user 0 app.escudo');
   await sleep(2000);
   assert.doesNotMatch(await web('example.com'), /HTTP/);
-  await sealed('con Escudo cerrado a la fuerza', true);
+  const off = await attempt(true);
+  log('con Escudo desactivado:', off.direct.length, 'directos,', off.dns.length, 'DNS');
+  assert.deepEqual(off.direct, []);
   log('ESCUDO E2E correcto');
 } catch (error) {
   failed = true;

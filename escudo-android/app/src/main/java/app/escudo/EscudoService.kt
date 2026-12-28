@@ -50,9 +50,10 @@ class EscudoService : VpnService() {
             return START_NOT_STICKY
         }
         // Sin acción propia es Android quien enciende la VPN permanente, por ejemplo al arrancar.
+        // Si ya está encendida no se toca: rehacer el túnel dejaría un hueco.
+        if (session != null) return START_STICKY
         showNotification("Conectando…")
         val config = Settings(this).load()
-        shutdown()
         try {
             start(requireNotNull(config) { "Configura primero el proxy." })
         } catch (e: Exception) {
