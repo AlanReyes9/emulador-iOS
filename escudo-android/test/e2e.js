@@ -65,8 +65,9 @@ async function sealed(moment, bound = false) {
 const web = (host) => shell(`(printf 'GET / HTTP/1.1\\r\\nHost: ${host}\\r\\nConnection: close\\r\\n\\r\\n'; sleep 4) | timeout 20 nc -w 10 ${host} 80 | head -1`);
 
 async function screen() {
-  await shell('uiautomator dump /sdcard/v.xml');
-  const xml = await shell('cat /sdcard/v.xml');
+  // Si uiautomator falla no se debe leer la pantalla anterior como si fuera la actual.
+  let xml = '';
+  for (let i = 0; i < 4 && !xml.includes('<node'); i += 1) xml = await shell('rm -f /sdcard/v.xml; uiautomator dump /sdcard/v.xml >/dev/null; cat /sdcard/v.xml');
   return [...xml.matchAll(/<node [^>]*>/g)].map(([node]) => {
     const get = (key) => (node.match(` ${key}="([^"]*)"`) ?? [])[1] ?? '';
     const [a, b, c, d] = get('bounds').match(/\d+/g).map(Number);
