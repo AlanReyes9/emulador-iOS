@@ -5,7 +5,7 @@ import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { promisify } from 'node:util';
-import { Server } from 'proxy-chain';
+import { RequestError, Server } from 'proxy-chain';
 
 const APK = process.argv[2];
 const OUTSIDE = '9.9.9.9'; // destino «prohibido»: con Escudo encendido no debe verse ni un paquete
@@ -28,6 +28,8 @@ const startProxy = async (port = 0) => {
     prepareRequestFunction: ({ username, password: given, hostname, port: target }) => {
       const good = username === 'ana' && given === password;
       if (good) asked.push(`${hostname}:${target}`);
+      // El proxy corre en este mismo equipo: si visitara ese destino, sus paquetes parecerían fugas.
+      if (good && hostname === OUTSIDE) throw new RequestError('No', 403);
       return { requestAuthentication: !good };
     },
   });
@@ -36,8 +38,11 @@ const startProxy = async (port = 0) => {
   return server;
 };
 
-/** Intenta salir por todas las vías y devuelve los paquetes vistos fuera. */
-async function attempt() {
+/**
+ * Intenta salir por todas las vías y devuelve los paquetes vistos fuera. Con [bound], el programa
+ * se ata además a la red real para esquivar la VPN: eso solo lo impide el bloqueo de Android.
+ */
+async function attempt(bound) {
   packets.length = 0;
   const name = `fuga-${crypto.randomBytes(4).toString('hex')}.example.com`;
   const wifi = (await shell('ip -o -4 addr')).split('\n').map((l) => l.split(/\s+/)[1]).find((i) => /^(wlan|eth|radio)/.test(i));
@@ -45,14 +50,14 @@ async function attempt() {
     ...[53, 443, 3478].map((port) => shell(`echo fuga | timeout 3 nc -u -w 1 ${OUTSIDE} ${port}`)),
     shell(`echo fuga | timeout 4 nc -w 2 ${OUTSIDE} 443`),
     shell(`ping -c 2 -W 1 ${OUTSIDE}`),
-    shell(`ping -c 2 -W 1 -I ${wifi} ${OUTSIDE}`),
+    ...(bound ? [shell(`ping -c 3 -W 1 -I ${wifi} ${OUTSIDE}`)] : []),
     shell(`ping -c 1 -W 1 ${name}`),
   ]);
   await sleep(2000);
   return { direct: packets.filter((l) => l.includes(OUTSIDE)), dns: packets.filter((l) => l.includes(name)), wifi };
 }
-async function sealed(moment) {
-  const { direct, dns, wifi } = await attempt();
+async function sealed(moment, bound = false) {
+  const { direct, dns, wifi } = await attempt(bound);
   log(`${moment}: paquetes directos ${direct.length}, consultas DNS fuera ${dns.length} (red real: ${wifi})`);
   assert.deepEqual(direct, [], moment);
   assert.deepEqual(dns, [], moment);
@@ -96,7 +101,7 @@ try {
   log('Android', await shell('getprop ro.build.version.release'));
   while (!/ 0% packet loss/.test(await shell('ping -c 1 -W 2 10.0.2.2'))) await sleep(1000);
   await sleep(5000);
-  const control = await attempt();
+  const control = await attempt(true);
   log('control sin Escudo:', control.direct.length, 'directos,', control.dns.length, 'DNS');
   assert.ok(control.direct.some((l) => /UDP|udp/.test(l)) && control.direct.some((l) => /Flags/.test(l)) && control.direct.some((l) => /ICMP/.test(l)), 'el detector debe funcionar');
   assert.ok(control.dns.length > 0);
@@ -128,7 +133,7 @@ try {
   await shell('input keyevent 4');
   await sleep(1000);
   await tap(await waitFor('Conectar', /^Conectar$/));
-  const ip = (await waitFor('la IP', /salen con la IP/)).text.match(/IP (\S+)/)[1];
+  const ip = (await waitFor('la IP', /salen con la IP/)).text.match(/IP ([\d.a-f:]*[\da-f])/)[1];
   await shot('conectado');
   log('conectado con', ip);
 
@@ -138,6 +143,8 @@ try {
   assert.match(reply, /^HTTP\/1\.1 \d/);
   assert.ok(asked.includes('example.com:80'), 'el proxy recibe el dominio, no una IP');
   await sealed('encendido');
+  assert.ok(asked.includes(`${OUTSIDE}:443`), 'lo directo también se le pide al proxy');
+  log('atándose a la red real, sin bloqueo:', (await attempt(true)).direct.length, 'paquetes');
 
   const place = await (await fetch(`https://ipwho.is/${ip}`)).json();
   const last = (await shell('dumpsys location')).split('\n').filter((l) => /last (mock )?location=Location\[/.test(l)).map((l) => l.trim());
@@ -164,7 +171,7 @@ try {
   log('tras reiniciar, sin abrir la app:', after, '·', asked.includes('example.net:80'));
   assert.match(after, /HTTP/);
   assert.ok(asked.includes('example.net:80'));
-  await sealed('tras reiniciar');
+  await sealed('tras reiniciar, con bloqueo', true);
   await open();
   await waitFor('la IP', /salen con la IP/);
   await waitFor('el bloqueo activo', /Si Escudo se cierra/, 15);
@@ -174,7 +181,7 @@ try {
   await shell('pm disable-user --user 0 app.escudo');
   await sleep(2000);
   assert.doesNotMatch(await web('example.com'), /HTTP/);
-  await sealed('con Escudo cerrado a la fuerza');
+  await sealed('con Escudo cerrado a la fuerza', true);
   log('ESCUDO E2E correcto');
 } catch (error) {
   failed = true;

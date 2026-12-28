@@ -133,7 +133,7 @@ class MainActivity : Activity() {
         val geo = State.geo
         val error = State.error
         val rows = rows(geo)
-        val now = listOf(State.running, geo, error, rows.map { it.copy(open = null) })
+        val now = listOf(State.running, geo, error, State.lockdown, rows.map { it.copy(open = null) })
         if (now != shown) {
             shown = now
             title.setTextColor(getColor(if (error != null) R.color.mal else R.color.texto))
@@ -146,7 +146,8 @@ class MainActivity : Activity() {
             detail.text = when {
                 State.running && error != null -> "$error Se sigue intentando; mientras tanto, nada sale del móvil."
                 error != null -> error
-                State.running && geo != null -> "Las apps salen con la IP ${geo.ip}"
+                State.running && geo != null -> "Las apps salen con la IP ${geo.ip}." +
+                    if (State.lockdown) "" else " Falta activar el bloqueo: sin él, una app podría saltarse Escudo."
                 State.running -> "Comprobando el proxy…"
                 else -> "Tus apps usan tu conexión y tu ubicación reales."
             }
@@ -172,7 +173,7 @@ class MainActivity : Activity() {
             Row(
                 State.lockdown.takeIf { State.running }, "Bloqueo sin VPN",
                 if (State.running && State.lockdown) "Si Escudo se cierra, el móvil se queda sin red."
-                else "Toca la rueda junto a Escudo y activa «VPN siempre activada» y «Bloquear conexiones sin VPN».",
+                else "Imprescindible. Toca la rueda junto a Escudo y activa «VPN siempre activada» y «Bloquear conexiones sin VPN».",
                 "Abrir ajustes de VPN", { launch(ACTION_VPN_SETTINGS) },
             ),
             Row(
