@@ -67,7 +67,7 @@ const web = (host) => shell(`(printf 'GET / HTTP/1.1\\r\\nHost: ${host}\\r\\nCon
 async function screen() {
   // Si uiautomator falla no se debe leer la pantalla anterior como si fuera la actual.
   let xml = '';
-  for (let i = 0; i < 4 && !xml.includes('<node'); i += 1) xml = await shell('rm -f /sdcard/v.xml; uiautomator dump /sdcard/v.xml >/dev/null; cat /sdcard/v.xml');
+  for (let i = 0; i < 2 && !xml.includes('<node'); i += 1) xml = await shell('rm -f /sdcard/v.xml; uiautomator dump /sdcard/v.xml >/dev/null; cat /sdcard/v.xml');
   return [...xml.matchAll(/<node [^>]*>/g)].map(([node]) => {
     const get = (key) => (node.match(` ${key}="([^"]*)"`) ?? [])[1] ?? '';
     const [a, b, c, d] = get('bounds').match(/\d+/g).map(Number);
@@ -113,19 +113,19 @@ try {
   await adb('install', '-r', APK);
   if (sdk >= 33) await shell('pm grant app.escudo android.permission.POST_NOTIFICATIONS');
   // Como lo hace la persona, siguiendo las instrucciones de la app.
-  const find = async (pattern, swipe = '500 1600 500 900 900') => {
+  const find = async (pattern) => {
     for (let i = 0; i < 45; i += 1) {
       const found = (await screen()).find((n) => pattern.test(n.text));
       if (found) return found;
-      await shell(`input swipe ${swipe}`);
+      await shell('input swipe 500 1600 500 900 900');
     }
     throw new Error(`No se encontró ${pattern} en los ajustes`);
   };
   await shell('am start -a android.settings.DEVICE_INFO_SETTINGS');
   await sleep(3000);
-  // Esta pantalla cambia cada segundo («Uptime») y uiautomator no llega a leerla en Android 14 y 15.
-  const build = sdk >= 34 ? { x: 226, y: 2096 } : await find(/^Build number$/, '500 1500 500 700 400');
-  if (sdk >= 34) for (let i = 0; i < 4; i += 1) await shell('input swipe 500 1500 500 400 300');
+  // Esta pantalla cambia cada segundo («Uptime») y uiautomator no logra leerla: es la última fila.
+  const build = { x: 226, y: 2096 };
+  for (let i = 0; i < 5; i += 1) await shell('input swipe 500 1500 500 400 300');
   await sleep(1500);
   await shell(Array(7).fill(`input tap ${build.x} ${build.y}`).join('; '));
   await sleep(2000);
