@@ -70,7 +70,7 @@ async function screen() {
   return [...xml.matchAll(/<node [^>]*>/g)].map(([node]) => {
     const get = (key) => (node.match(` ${key}="([^"]*)"`) ?? [])[1] ?? '';
     const [a, b, c, d] = get('bounds').match(/\d+/g).map(Number);
-    return { text: get('text'), hint: get('hint'), type: get('class'), pkg: get('package'), x: (a + c) >> 1, y: (b + d) >> 1 };
+    return { text: get('text'), desc: get('content-desc'), hint: get('hint'), type: get('class'), pkg: get('package'), x: (a + c) >> 1, y: (b + d) >> 1 };
   });
 }
 async function waitFor(what, pattern, seconds = 60) {
@@ -122,7 +122,10 @@ try {
   };
   await shell('am start -a android.settings.DEVICE_INFO_SETTINGS');
   await sleep(3000);
-  const build = await find(/^Build number$/);
+  // Esta pantalla cambia cada segundo («Uptime») y uiautomator no llega a leerla en Android 14 y 15.
+  const build = sdk >= 34 ? { x: 226, y: 2096 } : await find(/^Build number$/);
+  if (sdk >= 34) for (let i = 0; i < 4; i += 1) await shell('input swipe 500 1500 500 400 300');
+  await sleep(1500);
   await shell(Array(7).fill(`input tap ${build.x} ${build.y}`).join('; '));
   await sleep(2000);
   await shell('am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS');
@@ -181,10 +184,19 @@ try {
   proxy = await startProxy(port);
 
   // VPN permanente con bloqueo, como la activa la persona en Ajustes.
-  await adb('root').catch(() => {});
-  await sleep(3000);
-  await adb('wait-for-device');
-  await shell('settings put secure always_on_vpn_app app.escudo; settings put secure always_on_vpn_lockdown 1');
+  await shell('am start -a android.settings.VPN_SETTINGS');
+  await waitFor('Escudo en los ajustes de VPN', /^Escudo$/, 20);
+  await tap((await screen()).find((n) => /settings/i.test(n.desc) && n.x > 700));
+  for (const option of [/^Always-on VPN$/, /^Block connections without VPN$/]) {
+    await tap(await waitFor(`${option}`, option, 20));
+    const confirm = (await screen()).find((n) => /^(turn on|connect|set|ok|replace)$/i.test(n.text));
+    if (confirm) await tap(confirm);
+  }
+  await sleep(2000);
+  log('VPN permanente:', await shell('settings get secure always_on_vpn_app'), '· bloqueo:', await shell('settings get secure always_on_vpn_lockdown'));
+  await shot('ajustes');
+  assert.match(await web('example.com'), /HTTP/);
+  await sealed('con bloqueo, sin reiniciar', true);
   await adb('reboot');
   await sleep(10_000);
   // Ventana de arranque: ¿deja Android salir algo antes de que la VPN permanente esté lista?
