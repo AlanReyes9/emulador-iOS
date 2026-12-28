@@ -1,0 +1,41 @@
+name: Instalador para Mac Intel
+on:
+  push:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dmg:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist -- --publish never
+      - name: Abrir la app desde el instalador
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint /tmp/instalador -nobrowse
+          cp -R "/tmp/instalador/Emulador iOS.app" /tmp/
+          codesign --verify --deep --strict --verbose=2 "/tmp/Emulador iOS.app"
+          bin="/tmp/Emulador iOS.app/Contents/MacOS/Emulador iOS"
+          file "$bin" | tee /dev/stderr | grep -q x86_64
+          "$bin" & pid=$!
+          sleep 12
+          kill -0 $pid
+          screencapture -x captura.png || true
+          kill $pid
+          hdiutil detach /tmp/instalador
+          shasum -a 256 dist/*.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Emulador-iOS-Mac-Intel
+          path: |
+            dist/*.dmg
+            captura.png
+          if-no-files-found: error

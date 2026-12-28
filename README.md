@@ -1,6 +1,6 @@
 # Emulador iOS
 
-App para Mac Intel que simula un iPhone para navegar por la web. Todo el tráfico sale por un proxy con usuario y contraseña, y el teléfono toma la ubicación, la zona horaria y el idioma de la IP de ese proxy.
+App para Mac Intel que simula un iPhone y abre las versiones web de TikTok, Instagram o YouTube a pantalla completa, como apps. Todo el tráfico sale por un proxy con usuario y contraseña, y el teléfono toma la ubicación, la zona horaria y el idioma de la IP de ese proxy.
 
 ## Usar
 
@@ -14,15 +14,17 @@ npm install
 npm start
 ```
 
+Haz scroll con dos dedos en el trackpad, con la rueda o arrastrando. La barra inferior vuelve al inicio; las apps siguen abiertas donde las dejaste.
+
 Rellena los datos del proxy (o pega `servidor:puerto:usuario:contraseña`) y pulsa **Conectar**. Admite HTTP, HTTPS y SOCKS5.
 
-Para crear el instalador `.dmg` en `dist/`:
+GitHub Actions crea el instalador `.dmg` en un Mac Intel con cada cambio (pestaña Actions → última ejecución → Artifacts). Para crearlo en tu Mac, en `dist/`:
 
 ```bash
 npm run dist
 ```
 
-La app no está firmada. Si la descargas ya empaquetada y macOS no la deja abrir, muévela a Aplicaciones y ejecuta:
+La app no lleva firma de Apple. Si la descargas y macOS no la deja abrir, muévela a Aplicaciones y ejecuta:
 
 ```bash
 xattr -cr "/Applications/Emulador iOS.app"
@@ -43,7 +45,7 @@ La contraseña se guarda cifrada con el llavero del sistema.
 
 ## Límites
 
-- **No es iOS.** Simula un iPhone (pantalla, táctil, identidad de Safari) sobre Chromium. No instala apps de la App Store, y un sitio que analice a fondo el navegador puede notar que no es Safari.
+- **No es iOS.** Simula un iPhone (pantalla, táctil, identidad de Safari) sobre Chromium. No ejecuta apps nativas ni de la App Store: lo que abre son sus versiones web. Además, un sitio que analice a fondo el navegador puede notar que no es Safari.
 - **La ubicación es la de la IP**, con precisión de ciudad. Se consulta a ipwho.is (o ipapi.co) a través del proxy.
 - **Solo protege lo que se abre dentro del teléfono**, no el resto del Mac. Tu proveedor de internet ve que te conectas al servidor del proxy, y el proxy ve qué sitios visitas.
 - Las videollamadas web no funcionan, porque dependen de WebRTC.

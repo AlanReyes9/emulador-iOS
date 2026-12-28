@@ -26,6 +26,13 @@ async function run() {
       </script>
       <iframe src="${cross}/frame"></iframe>
       <script>new Worker('/worker.js').onmessage = (e) => { frames_.worker = e.data; };</script>`,
+    // Feed que solo entiende el dedo, y una app con estado propio.
+    '/feed': `<style>body{margin:0;overflow:hidden;height:100vh;touch-action:none}</style><script>
+      let start, last; window.video = 0;
+      addEventListener('touchstart', (e) => { start = last = e.touches[0].clientY; });
+      addEventListener('touchmove', (e) => { last = e.touches[0].clientY; });
+      addEventListener('touchend', () => { if (start - last > 80) video++; if (last - start > 80) video--; });</script>`,
+    '/largo': '<body style="margin:0;height:9000px">',
     '/frame': `<script>parent.postMessage({ from: 'cross', ...${identity} }, '*')</script>`,
     '/worker.js': `postMessage(${identity.replace('vendor: navigator.vendor,', '')})`,
   };
@@ -43,6 +50,7 @@ async function run() {
     world.asked.length = world.requests.length = 0;
     const phone = await Phone.connect({ proxy: world.proxies[kind], device: DEVICES['iphone-17-pro'], geoOptions: world.geoOptions });
     window.contentView.addChildView(phone.view);
+    phone.on('app', (view) => { window.contentView.addChildView(view); phone.current.setActive(true); });
     await phone.setBounds({ x: 0, y: 0, width: 402, height: 740, scale: 1 });
     const js = (code) => phone.view.webContents.executeJavaScript(code);
 
@@ -71,6 +79,32 @@ async function run() {
     // DNS: el dominio va al proxy tal cual.
     await phone.navigate('http://sitio-inexistente.test/');
     assert.ok(world.asked.includes('sitio-inexistente.test:80'), 'el dominio debe llegar al proxy');
+
+    // Trackpad: en un feed táctil cada gesto pasa un vídeo; en una página normal, scroll normal.
+    const wheel = async (deltaY) => {
+      for (let i = 0; i < 6; i += 1) {
+        phone.view.webContents.sendInputEvent({ type: 'mouseWheel', x: 200, y: 300, deltaX: 0, deltaY, canScroll: true });
+        await sleep(20);
+      }
+      await sleep(700);
+    };
+    await phone.openApp('feed', `http://localhost:${world.webPort}/feed`);
+    await phone.setBounds({ x: 0, y: 0, width: 402, height: 781, scale: 1 });
+    await sleep(700);
+    assert.equal(await js('navigator.standalone'), true);
+    check(await js(identity), 'app');
+    await wheel(-40);
+    await wheel(-40);
+    assert.equal(await js('video'), 2, 'dos gestos, dos vídeos');
+    await wheel(40);
+    assert.equal(await js('video'), 1, 'gesto hacia atrás');
+    await phone.openApp('safari');
+    await phone.navigate(`http://localhost:${world.webPort}/largo`);
+    await wheel(-40);
+    assert.ok(await js('scrollY') > 100, 'scroll normal');
+    await phone.openApp('feed', 'http://no-debe-recargar.test/');
+    assert.equal(await js('video'), 1, 'la app sigue donde se quedó');
+    await phone.openApp('safari');
 
     // Cambio de IP de salida (proxy rotativo).
     const mexico = world.geo;

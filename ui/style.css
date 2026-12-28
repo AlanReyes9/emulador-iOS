@@ -36,7 +36,7 @@ dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric
 #stage { flex: 1; position: relative; min-width: 0; }
 #phone { position: absolute; left: 50%; top: 50%; padding: 12px; border-radius: 66px; background: #15161a;
   box-shadow: inset 0 0 0 2px #4b4e57, 0 24px 60px rgb(20 25 35 / .28); }
-#screen { width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; border-radius: 54px; background: #f6f6f8; }
+#screen { width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; border-radius: 54px; background: var(--app, #f6f6f8); }
 #screen header { height: 59px; flex: none; display: grid; grid-template-columns: 1fr 122px 1fr; align-items: center; text-align: center; font-weight: 600; }
 #clock { font-size: 17px; font-variant-numeric: tabular-nums; }
 #signal { font-size: 13px; }
@@ -52,9 +52,15 @@ dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric
 #failure { display: grid; align-content: center; justify-items: center; gap: 10px; padding: 32px; text-align: center; background: #fff; }
 #failure p { margin: 0; color: var(--muted); }
 #failure button { height: 40px; padding: 0 20px; border: 0; border-radius: 20px; background: var(--accent); color: #fff; }
-#screen footer { flex: none; height: 84px; padding: 9px 14px 0; border-top: 1px solid #dcdde1; }
+#screen footer { position: relative; flex: none; height: 84px; padding: 9px 14px 0; border-top: 1px solid #dcdde1; }
 #address { display: flex; align-items: center; gap: 4px; }
 #address button { width: 36px; height: 40px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 25px; }
 #url { flex: 1; min-width: 0; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: #e4e5ea; text-align: center; font-size: 16px; }
 #homebar { display: block; width: 180px; height: 26px; margin: 4px auto 0; padding: 0; border: 0; background: none; }
 #homebar::after { content: ""; display: block; width: 139px; height: 5px; margin: auto; border-radius: 3px; background: #111; }
+#appback { display: none; }
+.app #address { display: none; }
+.app #screen footer { height: 44px; padding-top: 6px; border: 0; }
+.app #appback { display: block; position: absolute; left: 26px; top: 4px; width: 34px; height: 30px; padding: 0 0 4px; border: 0; background: none; font-size: 26px; line-height: 1; }
+#screen.dark { color: #fff; }
+#screen.dark #homebar::after { background: #fff; }

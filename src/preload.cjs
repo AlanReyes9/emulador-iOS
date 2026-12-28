@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const calls = ['init', 'connect', 'disconnect', 'bounds', 'visible', 'navigate', 'back', 'forward', 'reload', 'audit'];
+const calls = ['init', 'connect', 'disconnect', 'bounds', 'visible', 'open', 'navigate', 'back', 'forward', 'reload', 'audit'];
 const events = ['geo', 'health', 'page', 'load-error', 'closed'];
 
 contextBridge.exposeInMainWorld('phone', {

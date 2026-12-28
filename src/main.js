@@ -38,7 +38,7 @@ async function disconnect() {
   const old = phone;
   phone = undefined;
   if (!old) return;
-  if (!window.isDestroyed()) window.contentView.removeChildView(old.view);
+  if (!window.isDestroyed()) for (const { view } of old.tabs.values()) window.contentView.removeChildView(view);
   await old.close();
 }
 
@@ -49,8 +49,13 @@ async function connect(form) {
   const next = await Phone.connect({ proxy, device, keepSession: !!form.keepSession });
   if (window.isDestroyed()) return next.close();
   phone = next;
-  next.view.setVisible(false);
-  window.contentView.addChildView(next.view);
+  const attach = (view) => {
+    if (window.contentView.children.includes(view)) return;
+    view.setVisible(false); // lo muestra la interfaz cuando ya tiene su tamaño
+    window.contentView.addChildView(view);
+  };
+  attach(next.view);
+  next.on('app', attach);
   for (const name of ['geo', 'health', 'page', 'load-error', 'closed']) {
     next.on(name, (data) => { if (phone === next) send(name, data); });
   }
@@ -76,7 +81,8 @@ handle('connect', async (form) => {
 });
 handle('disconnect', disconnect);
 handle('bounds', (bounds) => phone?.setBounds(bounds));
-handle('visible', (visible) => phone?.view.setVisible(visible));
+handle('visible', (visible) => phone?.current.setActive(visible));
+handle('open', ({ id, url }) => phone?.openApp(id, url));
 handle('navigate', (url) => phone?.navigate(url));
 handle('back', () => phone?.view.webContents.navigationHistory.goBack());
 handle('forward', () => phone?.view.webContents.navigationHistory.goForward());

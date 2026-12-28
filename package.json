@@ -1,6 +1,6 @@
 {
   "name": "emulador-ios",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Navegador con forma de iPhone, todo el tráfico por proxy autenticado y sin fugas WebRTC",
   "main": "src/main.js",
@@ -26,21 +26,21 @@
     ],
     "mac": {
       "category": "public.app-category.developer-tools",
-      "identity": null,
+      "identity": "-",
       "target": [
         {
           "target": "dmg",
           "arch": [
             "x64"
           ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "x64"
-          ]
         }
-      ]
-    }
+      ],
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "Emulador iOS"
+    },
+    "artifactName": "Emulador-iOS-${version}-intel.${ext}"
   }
 }
