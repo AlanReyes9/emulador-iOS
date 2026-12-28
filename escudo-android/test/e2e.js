@@ -112,18 +112,18 @@ try {
   await adb('install', '-r', APK);
   if (sdk >= 33) await shell('pm grant app.escudo android.permission.POST_NOTIFICATIONS');
   // Como lo hace la persona, siguiendo las instrucciones de la app.
-  const find = async (pattern) => {
+  const find = async (pattern, swipe = '500 1600 500 900 900') => {
     for (let i = 0; i < 45; i += 1) {
       const found = (await screen()).find((n) => pattern.test(n.text));
       if (found) return found;
-      await shell('input swipe 500 1600 500 900 900');
+      await shell(`input swipe ${swipe}`);
     }
     throw new Error(`No se encontró ${pattern} en los ajustes`);
   };
   await shell('am start -a android.settings.DEVICE_INFO_SETTINGS');
   await sleep(3000);
   // Esta pantalla cambia cada segundo («Uptime») y uiautomator no llega a leerla en Android 14 y 15.
-  const build = sdk >= 34 ? { x: 226, y: 2096 } : await find(/^Build number$/);
+  const build = sdk >= 34 ? { x: 226, y: 2096 } : await find(/^Build number$/, '500 1500 500 700 400');
   if (sdk >= 34) for (let i = 0; i < 4; i += 1) await shell('input swipe 500 1500 500 400 300');
   await sleep(1500);
   await shell(Array(7).fill(`input tap ${build.x} ${build.y}`).join('; '));
@@ -224,7 +224,12 @@ try {
   await waitFor('el bloqueo activo', /Si Escudo se cierra/, 15);
   log('permiso de ubicación simulada:', await shell('appops get app.escudo android:mock_location'), '·', await shell('logcat -d -s Escudo | grep Ubicaci | tail -1'));
   await shot('bloqueo');
-  await waitFor('la ubicación tras reiniciar', /Las apps reciben la ubicación del proxy/, 15);
+  // Android 14 olvida la app elegida al reiniciar. No se puede evitar: Escudo tiene que avisar.
+  const kept = /allow/.test(await shell('appops get app.escudo android:mock_location'));
+  const alert = /Tu GPS real está visible/.test(await shell('dumpsys notification --noredact'));
+  log('tras reiniciar, ubicación simulada conservada:', kept, '· aviso:', alert);
+  if (kept) await waitFor('la ubicación tras reiniciar', /Las apps reciben la ubicación del proxy/, 15);
+  assert.equal(alert, !kept, 'aviso de GPS real');
 
   // Cierre inesperado: Android la vuelve a encender sola.
   asked.length = 0;

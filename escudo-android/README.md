@@ -17,6 +17,8 @@ App para móviles con Android 10 o posterior. Crea una VPN local que lleva la re
 | Idioma y región | Poner el habitual del país |
 | Tarjeta SIM y antena | Quitar la SIM o eSIM, modo avión y solo wifi. El país de la SIM y el de la antena se leen sin pedir permiso |
 
+Android 14 olvida la app de ubicación simulada cada vez que se reinicia el móvil. Escudo te avisa con «Tu GPS real está visible»: vuelve a elegirla.
+
 Haz todo esto **antes** de instalar o abrir TikTok. Si ya lo usaste en ese móvil, TikTok puede recordar la ubicación anterior.
 
 ## Qué protege

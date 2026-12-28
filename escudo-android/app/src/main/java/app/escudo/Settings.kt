@@ -14,5 +14,10 @@ class Settings(context: Context) {
         .putString("scheme", config.scheme).putString("host", config.host).putString("port", "${config.port}")
         .putString("username", config.username).putString("password", config.password).apply()
 
+    /** Si la ubicación simulada llegó a funcionar; sirve para avisar cuando deja de hacerlo. */
+    var usesLocation: Boolean
+        get() = store.getBoolean("location", false)
+        set(value) = store.edit().putBoolean("location", value).apply()
+
     private fun get(key: String) = store.getString(key, "")!!
 }

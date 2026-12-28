@@ -135,13 +135,28 @@ class EscudoService : VpnService() {
                         nextCheck = now + 4_000
                     }
                 }
-                State.located = State.geo?.let(location::push) ?: false
+                State.geo?.let { watchLocation(location.push(it)) }
                 Thread.sleep(1000)
             }
         } catch (_: InterruptedException) {
         } finally {
             location.stop()
         }
+    }
+
+    /** Android 14 olvida la app de ubicación simulada al reiniciar: hay que avisar, no fallar callando. */
+    private fun watchLocation(applied: Boolean) {
+        val manager = getSystemService(NotificationManager::class.java)
+        val settings = Settings(this)
+        if (applied && !State.located) {
+            settings.usesLocation = true
+            manager.cancel(GPS_ALERT)
+        }
+        if (!applied && settings.usesLocation && manager.activeNotifications.none { it.id == GPS_ALERT }) {
+            manager.createNotificationChannel(NotificationChannel(ALERTS, "Avisos de protección", NotificationManager.IMPORTANCE_HIGH))
+            manager.notify(GPS_ALERT, notification(ALERTS, "Tu GPS real está visible", "Vuelve a elegir Escudo como app de ubicación simulada."))
+        }
+        State.located = applied
     }
 
     @Suppress("DEPRECATION")
@@ -192,6 +207,7 @@ class EscudoService : VpnService() {
             it.tunnel.close()
         }
         session = null
+        getSystemService(NotificationManager::class.java).cancel(GPS_ALERT)
         State.running = false
         State.geo = null
         State.located = false
@@ -216,18 +232,23 @@ class EscudoService : VpnService() {
     private fun showNotification(text: String) {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Estado de la conexión", NotificationManager.IMPORTANCE_LOW))
-        val notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.aviso)
-            .setContentTitle("Escudo")
-            .setContentText(text)
-            .setContentIntent(openApp())
-            .setOngoing(true)
-            .build()
+        val notification = notification(CHANNEL, "Escudo", text)
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
         else startForeground(1, notification)
     }
 
+    private fun notification(channel: String, title: String, text: String) = Notification.Builder(this, channel)
+        .setSmallIcon(R.drawable.aviso)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setContentIntent(openApp())
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .build()
+
     companion object {
+        private const val ALERTS = "avisos"
+        private const val GPS_ALERT = 2
         private const val CHANNEL = "estado"
         private const val STOP = "app.escudo.PARAR"
         private const val DNS = "198.18.0.2"
