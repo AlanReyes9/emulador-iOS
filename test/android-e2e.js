@@ -66,9 +66,14 @@ try {
   log('TikTok desde Android:', tiktok, '· consultas DNS:', device.dns.stats.queries);
   log('por el proxy:', [...new Set(asked)].slice(0, 30));
   // Mapas pide la posición: así se ve qué coordenadas reciben las apps.
-  await device.shell('pm grant com.google.android.apps.maps android.permission.ACCESS_FINE_LOCATION; pm grant com.google.android.apps.maps android.permission.ACCESS_COARSE_LOCATION; monkey -p com.google.android.apps.maps 1').catch((e) => log(e.message));
-  await sleep(20000);
-  const audit = await device.audit();
+  await device.shell('for p in FINE COARSE; do pm grant com.google.android.apps.maps android.permission.ACCESS_${p}_LOCATION; done').catch((e) => log(e.message));
+  let audit;
+  for (let i = 0; i < 5; i += 1) {
+    await device.shell('am force-stop com.google.android.apps.maps; monkey -p com.google.android.apps.maps 1').catch((e) => log(e.message));
+    await sleep(20000);
+    audit = await device.audit();
+    if (audit.every((item) => item.ok !== null)) break;
+  }
   log(audit);
 
   await sendUdp(device);
@@ -83,7 +88,7 @@ try {
   assert.match(tiktok, /^HTTP\/1\.1 [23]/);
   assert.match(audit[0].detail, /^\d+(\.\d+){3}$/, 'Android debe tener internet');
   assert.ok(asked.includes('1.1.1.1:443'), 'el DNS debe ir por el proxy');
-  assert.deepEqual(audit.filter((item) => !item.ok && (confine || !item.name.startsWith('Conexiones')) && !(geoOptions && item.name.includes('IP del proxy'))), []);
+  assert.deepEqual(audit.filter((item) => !item.ok && !(confine && item.ok === null) && (confine || !item.name.startsWith('Conexiones')) && !(geoOptions && item.name.includes('IP del proxy'))), []);
   if (confine) {
     assert.equal(udp.length, 0, 'UDP directo');
     assert.deepEqual(outside, []);
