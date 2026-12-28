@@ -70,7 +70,7 @@ async function screen() {
   return [...xml.matchAll(/<node [^>]*>/g)].map(([node]) => {
     const get = (key) => (node.match(` ${key}="([^"]*)"`) ?? [])[1] ?? '';
     const [a, b, c, d] = get('bounds').match(/\d+/g).map(Number);
-    return { text: get('text'), hint: get('hint'), type: get('class'), x: (a + c) >> 1, y: (b + d) >> 1 };
+    return { text: get('text'), hint: get('hint'), type: get('class'), pkg: get('package'), x: (a + c) >> 1, y: (b + d) >> 1 };
   });
 }
 async function waitFor(what, pattern, seconds = 60) {
@@ -112,12 +112,19 @@ try {
   await adb('install', '-r', APK);
   if (sdk >= 33) await shell('pm grant app.escudo android.permission.POST_NOTIFICATIONS');
   // Como lo hace la persona: Opciones de desarrollador → Elegir app de ubicación simulada → Escudo.
-  await shell('settings put global development_settings_enabled 1; am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS');
-  await sleep(4000);
+  await shell('settings put global development_settings_enabled 1');
   let entry;
-  for (let i = 0; i < 40 && !entry; i += 1) {
-    entry = (await screen()).find((n) => /^Select mock location app$/i.test(n.text));
-    if (!entry) await shell('input swipe 500 1700 500 700 250');
+  for (let tries = 0; tries < 4 && !entry; tries += 1) {
+    await shell('am start -a android.settings.SETTINGS');
+    await sleep(3000);
+    await shell('am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS');
+    await sleep(3000);
+    for (let i = 0; i < 25 && !entry; i += 1) {
+      const nodes = await screen();
+      if (!nodes.some((n) => n.pkg === 'com.android.settings')) break;
+      entry = nodes.find((n) => /^Select mock location app$/i.test(n.text));
+      if (!entry) await shell('input swipe 500 1500 500 700 400');
+    }
   }
   assert.ok(entry, 'el menú de ubicación simulada');
   await tap(entry);
