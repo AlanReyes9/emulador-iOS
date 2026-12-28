@@ -178,7 +178,9 @@ try {
   await open();
   await waitFor('la IP', /salen con la IP/);
   await waitFor('el bloqueo activo', /Si Escudo se cierra/, 15);
+  log('permiso de ubicación simulada:', await shell('appops get app.escudo android:mock_location'), '·', await shell('logcat -d -s Escudo | grep Ubicaci | tail -2'));
   await shot('bloqueo');
+  await waitFor('la ubicación tras reiniciar', /Las apps reciben la ubicación del proxy/, 15);
 
   // Cierre inesperado: Android la vuelve a encender sola.
   asked.length = 0;

@@ -5,6 +5,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 
 /** Da a todo el móvil la ubicación del proxy. Requiere elegir Escudo en las opciones de desarrollador. */
 class MockLocation(private val manager: LocationManager) {
@@ -35,8 +36,10 @@ class MockLocation(private val manager: LocationManager) {
             return true
         } catch (e: SecurityException) {
             active = false // Escudo no es (o dejó de ser) la app de ubicación simulada
+            Log.w("Escudo", "Ubicación: ${e.message}")
         } catch (e: IllegalArgumentException) {
             active = false
+            Log.w("Escudo", "Ubicación: ${e.message}")
         }
         return false
     }
