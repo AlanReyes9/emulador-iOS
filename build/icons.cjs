@@ -38,7 +38,7 @@ const icons = {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1024, height: 1024 } });
   for (const [name, svg] of Object.entries(icons)) {
-    await page.setContent(`<style>*{margin:0;display:block}</style>${svg}`);
+    await page.setContent(`<style>body{margin:0}svg{display:block}</style>${svg}`);
     await page.screenshot({ path: path.join(__dirname, `${name}.png`), omitBackground: true });
   }
   await browser.close();
