@@ -36,4 +36,7 @@ jobs:
           node escudo-android/test/e2e.js escudo-android/app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: capturas-${{ matrix.api }}, path: 'escudo-*.png', if-no-files-found: ignore }
+        with:
+          name: capturas-${{ matrix.api }}
+          path: escudo-*.png
+          if-no-files-found: ignore
