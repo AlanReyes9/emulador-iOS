@@ -23,7 +23,8 @@ jobs:
         run: |
           sudo chmod 666 /dev/kvm
           sudo rm /etc/resolv.conf
-          sudo systemctl disable --now systemd-resolved
+          sudo systemctl mask --now systemd-resolved.service $(systemctl list-units --all --plain --no-legend 'systemd-resolved*.socket' | cut -d' ' -f1)
+          sudo ss -lunp 'sport = :53'
           echo 'nameserver 1.1.1.1' | sudo tee /etc/resolv.conf
           sudo sysctl net.ipv4.ip_unprivileged_port_start=53
           image=android-34/google_apis_playstore/x86_64
